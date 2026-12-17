@@ -5,8 +5,7 @@ const DEFAULT_CATEGORIES = {
 };
 const STORE_KEY = "moneyTracker_v2_cache";
 let state = {accounts:[],transactions:[],categories:structuredClone(DEFAULT_CATEGORIES),budgets:{}};
-let currentUser = null, supabaseClient = null, currentType = "expense", authMode = "login";
-let realtimeChannel = null, refreshTimer = null, isApplyingRemote = false;
+let currentUser = null, supabaseClient = null, currentType = "expense", authMode = "login";let realtimeChannel = null, refreshTimer = null, isApplyingRemote = false;
 const $ = id => document.getElementById(id);
 const money = n => "RM " + Number(n||0).toLocaleString("en-MY",{minimumFractionDigits:2,maximumFractionDigits:2});
 const todayISO = () => new Date().toISOString().slice(0,10);
