@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#142b25" />
+  <title>Money Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#" data-page="dashboard"><span class="brand-mark">₥</span><span>money<span class="brand-light">tracker</span></span></a>
+      <div class="nav-label">MENU</div>
+      <nav class="nav">
+        <button class="nav-link active" data-page="dashboard"><span>▦</span> Dashboard</button>
+        <button class="nav-link" data-page="transactions"><span>⇄</span> Transactions</button>
+        <button class="nav-link" data-page="accounts"><span>▣</span> Accounts</button>
+        <button class="nav-link" data-page="budget"><span>◷</span> Budget</button>
+        <button class="nav-link" data-page="reports"><span>▥</span> Reports</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="tip-card"><div class="tip-icon">✦</div><b>Small steps add up.</b><p>Keep track of every ringgit and make your money work smarter.</p></div>
+        <button class="nav-link" data-page="settings"><span>⚙</span> Settings</button>
+      </div>
+      <div class="sidebar-foot">PERSONAL FINANCE · MYR</div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <button class="mobile-menu" id="mobileMenu" aria-label="Open menu">☰</button>
+        <div class="breadcrumb">Workspace <span>/</span> <b id="pageCrumb">Dashboard</b></div>
+        <div class="top-actions"><span class="today" id="todayLabel"></span><div class="avatar">MT</div></div>
+      </header>
+
+      <section class="page active" id="page-dashboard">
+        <div class="page-heading"><div><p class="eyebrow" id="greeting">YOUR FINANCIAL OVERVIEW</p><h1>Good day! <span class="wave">✦</span></h1><p class="subheading">Here's what's happening with your money.</p></div><button class="primary-btn" id="quickAdd">＋ Add transaction</button></div>
+        <div class="summary-grid">
+          <article class="summary-card balance-card"><div class="card-top"><span>Total balance</span><span class="card-icon">◈</span></div><h2 id="dashBalance">RM 0.00</h2><p class="muted-light">Across all your accounts</p><div class="balance-decoration">₥</div></article>
+          <article class="summary-card"><div class="card-top"><span>Total income</span><span class="metric-icon income-icon">↗</span></div><h2 id="dashIncome">RM 0.00</h2><p class="muted">This month</p><div class="mini-line green-line">↗ <span>Money coming in</span></div></article>
+          <article class="summary-card"><div class="card-top"><span>Total expenses</span><span class="metric-icon expense-icon">↘</span></div><h2 id="dashExpense">RM 0.00</h2><p class="muted">This month</p><div class="mini-line orange-line">↘ <span>Money going out</span></div></article>
+          <article class="summary-card"><div class="card-top"><span>Net savings</span><span class="metric-icon savings-icon">✧</span></div><h2 id="dashSavings">RM 0.00</h2><p class="muted">Income minus expenses</p><div class="mini-line">✦ <span>Monthly difference</span></div></article>
+        </div>
+        <div class="dashboard-grid">
+          <article class="panel spending-panel"><div class="panel-heading"><div><h3>Cash flow</h3><p>Income vs expenses · current month</p></div><span class="pill">This month</span></div><div class="chart-legend"><span><i class="legend-dot income-dot"></i>Income</span><span><i class="legend-dot expense-dot"></i>Expenses</span></div><div class="bar-chart" id="cashFlowChart"><div class="empty-chart">Add transactions to see your cash flow.</div></div><div class="chart-axis"><span>Week 1</span><span>Week 2</span><span>Week 3</span><span>Week 4</span></div></article>
+          <article class="panel category-panel"><div class="panel-heading"><div><h3>Spending by category</h3><p>Where your money goes</p></div><button class="text-btn" data-page="reports">View report ↗</button></div><div id="categoryBreakdown" class="category-breakdown"><div class="empty-state">Your category breakdown will appear here.</div></div></article>
+        </div>
+        <article class="panel recent-panel"><div class="panel-heading"><div><h3>Recent transactions</h3><p>Your latest money movements</p></div><button class="text-btn" data-page="transactions">See all ↗</button></div><div class="table-wrap"><table><thead><tr><th>TRANSACTION</th><th>DATE</th><th>ACCOUNT</th><th>CATEGORY</th><th class="right">AMOUNT</th></tr></thead><tbody id="recentRows"><tr><td colspan="5" class="table-empty">No transactions yet. Add your first one!</td></tr></tbody></table></div></article>
+      </section>
+
+      <section class="page" id="page-transactions">
+        <div class="page-heading"><div><p class="eyebrow">YOUR MONEY, IN ONE PLACE</p><h1>Transactions</h1><p class="subheading">Keep an eye on every ringgit in and out.</p></div><button class="primary-btn" id="transactionAdd">＋ Add transaction</button></div>
+        <div class="filter-row"><input id="searchTransactions" class="search-input" placeholder="⌕  Search merchant, notes or location..." /><select id="typeFilter"><option value="all">All types</option><option value="expense">Expenses</option><option value="income">Income</option></select><select id="monthFilter"><option value="all">All months</option></select></div>
+        <article class="panel"><div class="table-wrap"><table><thead><tr><th>TRANSACTION</th><th>DATE</th><th>LOCATION</th><th>ACCOUNT / PAYMENT</th><th>CATEGORY</th><th class="right">AMOUNT</th><th></th></tr></thead><tbody id="allRows"><tr><td colspan="7" class="table-empty">No transactions yet.</td></tr></tbody></table></div></article>
+      </section>
+
+      <section class="page" id="page-accounts">
+        <div class="page-heading"><div><p class="eyebrow">YOUR PAYMENT SOURCES</p><h1>Accounts</h1><p class="subheading">Manage your bank accounts, e-wallets and cash.</p></div><button class="primary-btn" id="addAccountBtn">＋ Add account</button></div>
+        <div class="account-summary" id="accountCards"></div>
+        <article class="panel account-list-panel"><div class="panel-heading"><div><h3>All accounts</h3><p>Your balances are updated from recorded transactions.</p></div></div><div id="accountList"></div></article>
+      </section>
+
+      <section class="page" id="page-budget">
+        <div class="page-heading"><div><p class="eyebrow">PLAN WITH PURPOSE</p><h1>Budget planner</h1><p class="subheading">Set monthly limits and keep your spending on track.</p></div><button class="primary-btn" id="addBudgetBtn">＋ Set budget</button></div>
+        <div class="budget-overview" id="budgetOverview"></div>
+        <article class="panel"><div class="panel-heading"><div><h3>Category budgets</h3><p>Progress is based on this month's expenses.</p></div></div><div id="budgetList"></div></article>
+      </section>
+
+      <section class="page" id="page-reports">
+        <div class="page-heading"><div><p class="eyebrow">MAKE BETTER MONEY DECISIONS</p><h1>Reports & analytics</h1><p class="subheading">Understand your income and spending patterns.</p></div><button class="secondary-btn" id="exportCsv">↓ Export CSV</button></div>
+        <div class="summary-grid report-summary"><article class="summary-card"><div class="card-top"><span>Income this month</span><span class="metric-icon income-icon">↗</span></div><h2 id="reportIncome">RM 0.00</h2></article><article class="summary-card"><div class="card-top"><span>Expenses this month</span><span class="metric-icon expense-icon">↘</span></div><h2 id="reportExpense">RM 0.00</h2></article><article class="summary-card"><div class="card-top"><span>Top spending category</span><span class="metric-icon savings-icon">✧</span></div><h2 class="small-value" id="topCategory">—</h2></article></div>
+        <div class="reports-grid"><article class="panel"><div class="panel-heading"><div><h3>Expense breakdown</h3><p>Current month by category</p></div></div><div id="reportCategories"></div></article><article class="panel"><div class="panel-heading"><div><h3>Account balances</h3><p>Available balance by account</p></div></div><div id="reportAccounts"></div></article></div>
+      </section>
+
+      <section class="page" id="page-settings">
+        <div class="page-heading"><div><p class="eyebrow">MAKE IT YOURS</p><h1>Settings</h1><p class="subheading">Manage your preferences and data.</p></div></div>
+        <article class="panel settings-panel"><h3>Preferences</h3><label class="field-label" for="currencySelect">Currency</label><select id="currencySelect"><option value="RM">Malaysian Ringgit (RM)</option></select><p class="form-hint">This starter version uses Malaysian Ringgit.</p><hr><h3>Data management</h3><p class="form-hint">Your transactions and accounts are saved in this browser using LocalStorage.</p><div class="settings-actions"><button class="secondary-btn" id="backupData">↓ Download backup</button><label class="secondary-btn import-label">↑ Import backup<input type="file" id="importData" accept="application/json" hidden></label><button class="danger-btn" id="clearData">Delete all data</button></div></article>
+      </section>
+    </main>
+  </div>
+
+  <div class="modal-backdrop" id="transactionModal">
+    <div class="modal">
+      <div class="modal-heading"><div><p class="eyebrow">RECORD YOUR MONEY</p><h2 id="modalTitle">Add transaction</h2></div><button class="close-btn" data-close="transactionModal">×</button></div>
+      <form id="transactionForm">
+        <div class="type-switch"><button type="button" class="type-option selected" data-type="expense">Expense</button><button type="button" class="type-option" data-type="income">Income</button></div>
+        <input type="hidden" id="transactionType" value="expense"><input type="hidden" id="editId">
+        <div class="form-grid">
+          <label class="field full">Amount (RM)<input type="number" id="amount" min="0.01" step="0.01" placeholder="0.00" required></label>
+          <label class="field">Date<input type="date" id="date" required></label>
+          <label class="field">Category<select id="category" required></select></label>
+          <label class="field">Merchant / Source<input id="merchant" placeholder="e.g. Cafe, allowance" required></label>
+          <label class="field">Location<input id="location" placeholder="e.g. USM, Queensbay Mall"></label>
+          <label class="field">Account<select id="account" required></select></label>
+          <label class="field">Payment method<select id="payment" required></select></label>
+          <label class="field full">Notes (optional)<textarea id="notes" rows="2" placeholder="Add a note..."></textarea></label>
+        </div>
+        <div class="modal-actions"><button type="button" class="secondary-btn" data-close="transactionModal">Cancel</button><button type="submit" class="primary-btn">Save transaction</button></div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="accountModal">
+    <div class="modal compact-modal">
+      <div class="modal-heading"><div><p class="eyebrow">PAYMENT SOURCE</p><h2>Add account</h2></div><button class="close-btn" data-close="accountModal">×</button></div>
+      <form id="accountForm"><label class="field">Account name<input id="accountName" placeholder="e.g. Maybank" required></label><label class="field">Account type<select id="accountType"><option>Bank account</option><option>E-wallet</option><option>Cash</option><option>Credit card</option><option>Other</option></select></label><label class="field">Opening balance (RM)<input id="openingBalance" type="number" min="0" step="0.01" value="0" required></label><label class="field">Payment method name<input id="newPayment" placeholder="e.g. DuitNow QR"></label><div class="modal-actions"><button type="button" class="secondary-btn" data-close="accountModal">Cancel</button><button class="primary-btn">Save account</button></div></form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="budgetModal">
+    <div class="modal compact-modal">
+      <div class="modal-heading"><div><p class="eyebrow">SPENDING LIMIT</p><h2>Set category budget</h2></div><button class="close-btn" data-close="budgetModal">×</button></div>
+      <form id="budgetForm"><label class="field">Category<select id="budgetCategory"></select></label><label class="field">Monthly limit (RM)<input id="budgetAmount" type="number" min="1" step="0.01" placeholder="e.g. 300" required></label><div class="modal-actions"><button type="button" class="secondary-btn" data-close="budgetModal">Cancel</button><button class="primary-btn">Save budget</button></div></form>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="script.js"></script>
+</body>
+</html>
