@@ -5,7 +5,7 @@ const DEFAULT_CATEGORIES = {
 };
 const STORE_KEY = "moneyTracker_v2_cache";
 let state = {accounts:[],transactions:[],categories:structuredClone(DEFAULT_CATEGORIES),budgets:{}};
-let currentUser = null, supabase = null, currentType = "expense", authMode = "login";
+let currentUser = null, supabaseClient = null, currentType = "expense", authMode = "login";
 let realtimeChannel = null, refreshTimer = null, isApplyingRemote = false;
 const $ = id => document.getElementById(id);
 const money = n => "RM " + Number(n||0).toLocaleString("en-MY",{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -36,14 +36,14 @@ async function init(){
   $("authMessage").textContent="Set your Supabase Project URL and anon/publishable key in config.js first.";
   showAuth(true);setAuthMode("login");return;
  }
- supabase=window.supabase.createClient(url,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+ supabaseClient=window.supabase.createClient(url,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
  $("authSwitch").onclick=()=>setAuthMode("signup");
  $("authForm").onsubmit=handleAuth;
  $("logoutBtn").onclick=logout;
- const {data:{session},error}=await supabase.auth.getSession();
+ const {data:{session},error}=await supabaseClient.auth.getSession();
  if(error){$("authMessage").textContent=error.message;showAuth(true);return}
  if(session) await enterApp(session.user); else {setAuthMode("login");showAuth(true)}
- supabase.auth.onAuthStateChange(async(event,session)=>{
+ supabaseClient.auth.onAuthStateChange(async(event,session)=>{
   if(event==="SIGNED_OUT"){currentUser=null;state={accounts:[],transactions:[],categories:structuredClone(DEFAULT_CATEGORIES),budgets:{}};showAuth(true)}
   if(event==="SIGNED_IN"&&session?.user&&!currentUser){await enterApp(session.user)}
  });
@@ -54,17 +54,17 @@ async function handleAuth(e){
  try{
   if(authMode==="signup"){
    if(password!==$("confirmPassword").value)throw Error("Passwords do not match.");
-   const {data,error}=await supabase.auth.signUp({email,password});
+   const {data,error}=await supabaseClient.auth.signUp({email,password});
    if(error)throw error;
    if(data.session){await enterApp(data.user)}else{$("authMessage").textContent="Account created. Check your email to confirm, then log in."}
   }else{
-   const {data,error}=await supabase.auth.signInWithPassword({email,password});
+   const {data,error}=await supabaseClient.auth.signInWithPassword({email,password});
    if(error)throw error;await enterApp(data.user);
   }
  }catch(err){$("authMessage").textContent=err.message||"Unable to authenticate."}
  finally{$("authSubmit").disabled=false}
 }
-async function logout(){if(!confirm("Log out of Money Tracker?"))return;await supabase.auth.signOut();if(realtimeChannel)await supabase.removeChannel(realtimeChannel);realtimeChannel=null;currentUser=null;showAuth(true);setAuthMode("login")}
+async function logout(){if(!confirm("Log out of Money Tracker?"))return;await supabaseClient.auth.signOut();if(realtimeChannel)await supabaseClient.removeChannel(realtimeChannel);realtimeChannel=null;currentUser=null;showAuth(true);setAuthMode("login")}
 async function enterApp(user){
  currentUser=user;$("userAvatar").textContent=(user.email||"MT").slice(0,2).toUpperCase();
  showAuth(false);$("todayLabel").textContent=new Date().toLocaleDateString("en-MY",{weekday:"short",day:"numeric",month:"short",year:"numeric"});
@@ -73,10 +73,10 @@ async function enterApp(user){
 function toDb(table,rows){return rows.map(r=>({...r,user_id:currentUser.id}))}
 async function loadCloudData(){
  const [a,t,b,c]=await Promise.all([
-  supabase.from("mt_accounts").select("*").order("created_at"),
-  supabase.from("mt_transactions").select("*").order("date",{ascending:false}),
-  supabase.from("mt_budgets").select("*"),
-  supabase.from("mt_categories").select("*")
+  supabaseClient.from("mt_accounts").select("*").order("created_at"),
+  supabaseClient.from("mt_transactions").select("*").order("date",{ascending:false}),
+  supabaseClient.from("mt_budgets").select("*"),
+  supabaseClient.from("mt_categories").select("*")
  ]);
  for(const r of [a,t,b,c])if(r.error)throw r.error;
  state.accounts=a.data.map(x=>({id:x.id,name:x.name,type:x.type,opening:Number(x.opening),payments:x.payments||[]}));
@@ -87,8 +87,8 @@ async function loadCloudData(){
  cache();
 }
 function subscribeRealtime(){
- if(realtimeChannel)supabase.removeChannel(realtimeChannel);
- realtimeChannel=supabase.channel("money-tracker-"+currentUser.id)
+ if(realtimeChannel)supabaseClient.removeChannel(realtimeChannel);
+ realtimeChannel=supabaseClient.channel("money-tracker-"+currentUser.id)
   .on("postgres_changes",{event:"*",schema:"public",table:"mt_accounts",filter:"user_id=eq."+currentUser.id},scheduleRemoteRefresh)
   .on("postgres_changes",{event:"*",schema:"public",table:"mt_transactions",filter:"user_id=eq."+currentUser.id},scheduleRemoteRefresh)
   .on("postgres_changes",{event:"*",schema:"public",table:"mt_budgets",filter:"user_id=eq."+currentUser.id},scheduleRemoteRefresh)
@@ -99,13 +99,13 @@ function scheduleRemoteRefresh(){
  clearTimeout(refreshTimer);refreshTimer=setTimeout(async()=>{try{await loadCloudData();renderAll();}catch(e){console.error(e)}},500);
 }
 async function syncTable(table,rows,mapper,deleteStale=false){
- const remote=await supabase.from(table).select("id");
+ const remote=await supabaseClient.from(table).select("id");
  if(remote.error)throw remote.error;
  const localIds=rows.map(x=>String(x.id)),remoteIds=remote.data.map(x=>String(x.id));
- if(rows.length){const up=await supabase.from(table).upsert(toDb(table,rows.map(mapper)),{onConflict:"user_id,id"});if(up.error)throw up.error}
+ if(rows.length){const up=await supabaseClient.from(table).upsert(toDb(table,rows.map(mapper)),{onConflict:"user_id,id"});if(up.error)throw up.error}
  if(deleteStale){
   const stale=remoteIds.filter(id=>!localIds.includes(id));
-  if(stale.length){const del=await supabase.from(table).delete().eq("user_id",currentUser.id).in("id",stale);if(del.error)throw del.error}
+  if(stale.length){const del=await supabaseClient.from(table).delete().eq("user_id",currentUser.id).in("id",stale);if(del.error)throw del.error}
  }
 }
 let saveTimer=null;
