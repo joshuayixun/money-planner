@@ -11,6 +11,25 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+
+  <div class="auth-screen" id="authScreen">
+    <div class="auth-card">
+      <div class="auth-brand"><span class="brand-mark">₥</span><span>money<span class="brand-light">tracker</span></span></div>
+      <p class="eyebrow">YOUR MONEY, IN SYNC</p>
+      <h1 id="authTitle">Welcome back</h1>
+      <p class="auth-subtitle" id="authSubtitle">Log in to access your personal finance dashboard.</p>
+      <form id="authForm">
+        <label class="field">Email address<input type="email" id="authEmail" placeholder="you@example.com" autocomplete="email" required></label>
+        <label class="field">Password<input type="password" id="authPassword" placeholder="At least 6 characters" autocomplete="current-password" minlength="6" required></label>
+        <label class="field hidden" id="confirmPasswordWrap">Confirm password<input type="password" id="confirmPassword" minlength="6" autocomplete="new-password"></label>
+        <button class="primary-btn auth-submit" id="authSubmit" type="submit">Log in</button>
+      </form>
+      <p class="auth-switch" id="authSwitchText">New to Money Tracker? <button type="button" id="authSwitch">Create an account</button></p>
+      <p class="auth-message" id="authMessage" role="status"></p>
+      <p class="auth-footnote">Your account is private. Sign in on another device to access the same synced records.</p>
+    </div>
+  </div>
+
   <div class="app-shell">
     <aside class="sidebar" id="sidebar">
       <a class="brand" href="#" data-page="dashboard"><span class="brand-mark">₥</span><span>money<span class="brand-light">tracker</span></span></a>
@@ -33,7 +52,7 @@
       <header class="topbar">
         <button class="mobile-menu" id="mobileMenu" aria-label="Open menu">☰</button>
         <div class="breadcrumb">Workspace <span>/</span> <b id="pageCrumb">Dashboard</b></div>
-        <div class="top-actions"><span class="today" id="todayLabel"></span><div class="avatar">MT</div></div>
+        <div class="top-actions"><span class="today" id="todayLabel"></span><button class="logout-btn" id="logoutBtn">Log out</button><div class="avatar" id="userAvatar">MT</div></div>
       </header>
 
       <section class="page active" id="page-dashboard">
@@ -117,6 +136,9 @@
     </div>
   </div>
   <div class="toast" id="toast"></div>
+  <!-- Supabase browser SDK -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
   <script src="script.js"></script>
 </body>
 </html>
