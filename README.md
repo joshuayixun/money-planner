@@ -47,3 +47,7 @@ Then go to **Settings → Pages → Deploy from a branch → main → /(root) �
 - The app does not currently migrate old V1 LocalStorage records automatically. Export/backup your old records before switching. If you want to import existing records, migrate them after the cloud version is set up.
 - Do not store card numbers, bank passwords, PINs, or other credentials in transaction notes.
 - If you get a foreign-key error, create the account record first, then add transactions linked to it.
+
+
+## Edit account balances
+Open **Accounts**, click the pencil icon beside an account, and change its current balance. Existing transactions are retained; the app adjusts the account's opening balance so the displayed current balance matches the value you entered.

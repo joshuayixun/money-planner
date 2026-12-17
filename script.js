@@ -5,7 +5,8 @@ const DEFAULT_CATEGORIES = {
 };
 const STORE_KEY = "moneyTracker_v2_cache";
 let state = {accounts:[],transactions:[],categories:structuredClone(DEFAULT_CATEGORIES),budgets:{}};
-let currentUser = null, supabaseClient = null, currentType = "expense", authMode = "login";let realtimeChannel = null, refreshTimer = null, isApplyingRemote = false;
+let currentUser = null, supabaseClient = null, currentType = "expense", authMode = "login";
+let realtimeChannel = null, refreshTimer = null, isApplyingRemote = false;
 const $ = id => document.getElementById(id);
 const money = n => "RM " + Number(n||0).toLocaleString("en-MY",{minimumFractionDigits:2,maximumFractionDigits:2});
 const todayISO = () => new Date().toISOString().slice(0,10);
@@ -157,8 +158,45 @@ $("transactionForm").onsubmit=async e=>{
  if(id){const i=state.transactions.findIndex(t=>t.id===id);if(i>=0)state.transactions[i]=tx}else state.transactions.push(tx);
  save();closeModal("transactionModal");renderAll();toast("Saved — syncing to your account");
 };
-$("addAccountBtn").onclick=()=>{$("accountForm").reset();$("openingBalance").value=0;openModal("accountModal")};
-$("accountForm").onsubmit=e=>{e.preventDefault();const name=$("accountName").value.trim(),id="a"+crypto.randomUUID(),payment=$("newPayment").value.trim();state.accounts.push({id,name,type:$("accountType").value,opening:Number($("openingBalance").value),payments:[payment||name]});save();closeModal("accountModal");renderAll();toast("Account added — syncing")};
+$("addAccountBtn").onclick=()=>{
+ $("accountForm").reset();$("editAccountId").value="";$("openingBalance").value=0;
+ $("accountModal").querySelector(".modal-heading h2").textContent="Add account";
+ $("accountBalanceLabel").firstChild.textContent="Opening balance (RM)";
+ $("accountBalanceHint").textContent="For a new account, enter the balance you currently have in it.";
+ $("saveAccountBtn").textContent="Save account";
+ openModal("accountModal");
+};
+window.editAccount=id=>{
+ const a=state.accounts.find(x=>x.id===id);if(!a)return;
+ $("accountForm").reset();$("editAccountId").value=a.id;
+ $("accountName").value=a.name;$("accountType").value=a.type;
+ // Display the live balance. On save, translate it back into opening balance
+ // so existing income/expense transactions remain intact.
+ $("openingBalance").value=accountBalance(a).toFixed(2);
+ $("newPayment").value=(a.payments||[]).join(", ");
+ $("accountModal").querySelector(".modal-heading h2").textContent="Edit account";
+ $("accountBalanceLabel").firstChild.textContent="Current balance (RM)";
+ $("accountBalanceHint").textContent="Change this value to correct the account's current balance. Existing transactions will be kept.";
+ $("saveAccountBtn").textContent="Save changes";
+ openModal("accountModal");
+};
+$("accountForm").onsubmit=e=>{
+ e.preventDefault();
+ const editId=$("editAccountId").value,name=$("accountName").value.trim(),type=$("accountType").value;
+ const desiredBalance=Number($("openingBalance").value),paymentText=$("newPayment").value.trim();
+ const payments=paymentText?paymentText.split(",").map(x=>x.trim()).filter(Boolean):[name];
+ if(editId){
+  const a=state.accounts.find(x=>x.id===editId);if(!a)return;
+  const net=state.transactions.filter(t=>t.accountId===editId).reduce((sum,t)=>sum+(t.type==="income"?t.amount:-t.amount),0);
+  a.name=name;a.type=type;a.opening=desiredBalance-net;a.payments=payments.length?payments:[name];
+  toast("Account updated — syncing");
+ }else{
+  const id="a"+crypto.randomUUID();
+  state.accounts.push({id,name,type,opening:desiredBalance,payments:payments.length?payments:[name]});
+  toast("Account added — syncing");
+ }
+ save();closeModal("accountModal");renderAll();
+};
 $("addBudgetBtn").onclick=()=>{fillSelects();openModal("budgetModal")};
 $("budgetForm").onsubmit=e=>{e.preventDefault();state.budgets[$("budgetCategory").value]=Number($("budgetAmount").value);save();closeModal("budgetModal");renderAll();toast("Budget saved — syncing")};
 function rowHTML(t,withDelete=false){
@@ -184,7 +222,7 @@ window.editTransaction=id=>{const t=state.transactions.find(x=>x.id===id);if(t)o
 window.deleteTransaction=id=>{if(confirm("Delete this transaction?")){state.transactions=state.transactions.filter(t=>t.id!==id);save();renderAll();toast("Deleted — syncing")}};
 function renderAccounts(){
  $("accountCards").innerHTML=state.accounts.map(a=>`<div class="account-card"><div class="account-card-head"><span>${esc(a.type)}</span><span>◈</span></div><h3>${esc(a.name)}</h3><strong>${money(accountBalance(a))}</strong><p>Account balance</p></div>`).join("")||'<div class="empty-state">No accounts yet.</div>';
- $("accountList").innerHTML=state.accounts.map(a=>`<div class="account-row"><div><b>${esc(a.name)}</b><small>${esc(a.type)} · Payment: ${esc((a.payments||[]).join(", "))}</small></div><div><b>${money(accountBalance(a))}</b> <button class="delete-btn" onclick="removeAccount('${a.id}')" title="Remove account">×</button></div></div>`).join("")||'<div class="empty-state">Add your first account.</div>';
+ $("accountList").innerHTML=state.accounts.map(a=>`<div class="account-row"><div><b>${esc(a.name)}</b><small>${esc(a.type)} · Payment: ${esc((a.payments||[]).join(", "))}</small></div><div><b>${money(accountBalance(a))}</b> <button class="delete-btn" onclick="editAccount('${a.id}')" title="Edit account and balance">✎</button> <button class="delete-btn" onclick="removeAccount('${a.id}')" title="Remove account">×</button></div></div>`).join("")||'<div class="empty-state">Add your first account.</div>';
 }
 window.removeAccount=id=>{if(state.transactions.some(t=>t.accountId===id)){toast("This account has transactions. Keep it to preserve records.");return}if(confirm("Remove this account?")){state.accounts=state.accounts.filter(a=>a.id!==id);save();renderAll()}};
 function renderBudget(){

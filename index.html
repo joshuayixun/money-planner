@@ -125,7 +125,15 @@
   <div class="modal-backdrop" id="accountModal">
     <div class="modal compact-modal">
       <div class="modal-heading"><div><p class="eyebrow">PAYMENT SOURCE</p><h2>Add account</h2></div><button class="close-btn" data-close="accountModal">×</button></div>
-      <form id="accountForm"><label class="field">Account name<input id="accountName" placeholder="e.g. Maybank" required></label><label class="field">Account type<select id="accountType"><option>Bank account</option><option>E-wallet</option><option>Cash</option><option>Credit card</option><option>Other</option></select></label><label class="field">Opening balance (RM)<input id="openingBalance" type="number" min="0" step="0.01" value="0" required></label><label class="field">Payment method name<input id="newPayment" placeholder="e.g. DuitNow QR"></label><div class="modal-actions"><button type="button" class="secondary-btn" data-close="accountModal">Cancel</button><button class="primary-btn">Save account</button></div></form>
+      <form id="accountForm">
+        <input type="hidden" id="editAccountId">
+        <label class="field">Account name<input id="accountName" placeholder="e.g. Maybank" required></label>
+        <label class="field">Account type<select id="accountType"><option>Bank account</option><option>E-wallet</option><option>Cash</option><option>Credit card</option><option>Other</option></select></label>
+        <label class="field" id="accountBalanceLabel">Opening balance (RM)<input id="openingBalance" type="number" min="0" step="0.01" value="0" required></label>
+        <label class="field">Payment method name<input id="newPayment" placeholder="e.g. DuitNow QR"></label>
+        <p class="form-hint" id="accountBalanceHint">For a new account, enter the balance you currently have in it.</p>
+        <div class="modal-actions"><button type="button" class="secondary-btn" data-close="accountModal">Cancel</button><button class="primary-btn" id="saveAccountBtn">Save account</button></div>
+      </form>
     </div>
   </div>
 
