@@ -363,7 +363,8 @@ function renderAccounts(){
 window.removeAccount=id=>{if(state.transactions.some(t=>t.accountId===id)){toast("This account has transactions. Keep it to preserve records.");return}if(confirm("Remove this account?")){state.accounts=state.accounts.filter(a=>a.id!==id);save();renderAll()}};
 function periodRange(period){
  const d=new Date(),start=new Date(d.getFullYear(),d.getMonth(),d.getDate()),end=new Date(start);
- if(period==="weekly"){const day=(start.getDay()+6)%7;start.setDate(start.getDate()-day);end.setDate(start.getDate()+6)}
+ if(period==="daily"){/* start and end remain today */}
+ else if(period==="weekly"){const day=(start.getDay()+6)%7;start.setDate(start.getDate()-day);end.setDate(start.getDate()+6)}
  else if(period==="yearly"){start.setMonth(0,1);end.setFullYear(start.getFullYear(),11,31)}
  else {start.setDate(1);end.setMonth(start.getMonth()+1,0)}
  const iso=x=>`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`;
