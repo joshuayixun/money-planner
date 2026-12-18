@@ -23,3 +23,6 @@
 .type-option[data-type="transfer"]{border-radius:8px}
 .transaction-symbol.transfer{background:#e9eefb;color:#526aa5}
 .amount-transfer{color:#6678a8;font-weight:700}
+
+/* Keep conditional form fields hidden despite .field display styles. */
+[hidden]{display:none !important}
