@@ -38,7 +38,8 @@
         <button class="nav-link active" data-page="dashboard"><span>▦</span> Dashboard</button>
         <button class="nav-link" data-page="transactions"><span>⇄</span> Transactions</button>
         <button class="nav-link" data-page="accounts"><span>▣</span> Accounts</button>
-        <button class="nav-link" data-page="budget"><span>◷</span> Budget</button>
+        <button class="nav-link" data-page="budget"><span>◷</span> Budget & Goals</button>
+        <button class="nav-link" data-page="recurring"><span>↻</span> Recurring Expenses</button>
         <button class="nav-link" data-page="reports"><span>▥</span> Reports</button>
       </nav>
       <div class="sidebar-bottom">
@@ -87,9 +88,14 @@
       </section>
 
       <section class="page" id="page-budget">
-        <div class="page-heading"><div><p class="eyebrow">PLAN WITH PURPOSE</p><h1>Budget planner</h1><p class="subheading">Set monthly limits and keep your spending on track.</p></div><button class="primary-btn" id="addBudgetBtn">＋ Set budget</button></div>
+        <div class="page-heading"><div><p class="eyebrow">PLAN WITH PURPOSE</p><h1>Budget & Goals</h1><p class="subheading">Create custom spending limits and savings targets.</p></div><button class="primary-btn" id="addGoalBtn">＋ Add goal</button></div>
         <div class="budget-overview" id="budgetOverview"></div>
-        <article class="panel"><div class="panel-heading"><div><h3>Category budgets</h3><p>Progress is based on this month's expenses.</p></div></div><div id="budgetList"></div></article>
+        <article class="panel"><div class="panel-heading"><div><h3>Your goals</h3><p>Overall, category, custom and savings goals.</p></div></div><div id="goalList"></div></article>
+      </section>
+      <section class="page" id="page-recurring">
+        <div class="page-heading"><div><p class="eyebrow">NEVER MISS A PAYMENT</p><h1>Recurring Expenses</h1><p class="subheading">Monthly fixed bills. Confirm payment before it becomes an expense.</p></div><button class="primary-btn" id="addRecurringBtn">＋ Add fixed expense</button></div>
+        <div class="budget-overview" id="recurringOverview"></div>
+        <article class="panel"><div class="panel-heading"><div><h3>This month's fixed expenses</h3><p>Reminders are checked while Money Tracker is open.</p></div><button class="secondary-btn" id="enableRemindersBtn">Enable reminders</button></div><div id="recurringList"></div></article>
       </section>
 
       <section class="page" id="page-reports">
@@ -148,6 +154,31 @@
       <form id="budgetForm"><label class="field">Category<select id="budgetCategory"></select></label><label class="field">Monthly limit (RM)<input id="budgetAmount" type="number" min="1" step="0.01" placeholder="e.g. 300" required></label><div class="modal-actions"><button type="button" class="secondary-btn" data-close="budgetModal">Cancel</button><button class="primary-btn">Save budget</button></div></form>
     </div>
   </div>
+  <div class="modal-backdrop" id="goalModal"><div class="modal compact-modal">
+    <div class="modal-heading"><div><p class="eyebrow">CUSTOM FINANCIAL TARGET</p><h2 id="goalModalTitle">Add goal</h2></div><button class="close-btn" data-close="goalModal">×</button></div>
+    <form id="goalForm"><input type="hidden" id="goalId">
+      <label class="field">Goal name<input id="goalName" required placeholder="e.g. Monthly spending limit"></label>
+      <label class="field">Goal type<select id="goalType"><option value="overall">Overall spending budget</option><option value="category">Category budget</option><option value="custom">Custom spending goal</option><option value="saving">Savings goal</option></select></label>
+      <label class="field" id="goalCategoryWrap">Category<select id="goalCategory"></select></label>
+      <label class="field">Target amount (RM)<input id="goalAmount" type="number" min="0.01" step="0.01" required></label>
+      <label class="field">Period<select id="goalPeriod"><option value="weekly">Weekly</option><option value="monthly" selected>Monthly</option><option value="yearly">Yearly</option></select></label>
+      <label class="field">Account scope<select id="goalAccount"><option value="all">All accounts</option></select></label>
+      <div class="modal-actions"><button type="button" class="secondary-btn" data-close="goalModal">Cancel</button><button class="primary-btn">Save goal</button></div>
+    </form></div></div>
+  <div class="modal-backdrop" id="recurringModal"><div class="modal compact-modal">
+    <div class="modal-heading"><div><p class="eyebrow">MONTHLY FIXED PAYMENT</p><h2 id="recurringModalTitle">Add fixed expense</h2></div><button class="close-btn" data-close="recurringModal">×</button></div>
+    <form id="recurringForm"><input type="hidden" id="recurringId">
+      <label class="field">Expense name<input id="recurringName" required placeholder="e.g. Phone bill, rent, Spotify"></label>
+      <label class="field">Amount (RM)<input id="recurringAmount" type="number" min="0.01" step="0.01" required></label>
+      <label class="field">Category<select id="recurringCategory"></select></label>
+      <label class="field">Payment account<select id="recurringAccount" required></select></label>
+      <label class="field">Payment method<select id="recurringPayment"></select></label>
+      <label class="field">Due day of month<input id="recurringDueDay" type="number" min="1" max="31" value="1" required></label>
+      <label class="field">Start date<input id="recurringStart" type="date" required></label>
+      <label class="field">End date (optional)<input id="recurringEnd" type="date"></label>
+      <label class="field">Notes (optional)<textarea id="recurringNotes" rows="2"></textarea></label>
+      <div class="modal-actions"><button type="button" class="secondary-btn" data-close="recurringModal">Cancel</button><button class="primary-btn">Save fixed expense</button></div>
+    </form></div></div>
   <div class="toast" id="toast"></div>
   <!-- Supabase browser SDK -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>

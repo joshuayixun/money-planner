@@ -4,13 +4,13 @@ const DEFAULT_CATEGORIES = {
   income: ["Salary","Allowance","Scholarship","Part-time Job","Freelance","Gift","Investment","Others"]
 };
 const STORE_KEY = "moneyTracker_v2_cache";
-let state = {accounts:[],transactions:[],categories:structuredClone(DEFAULT_CATEGORIES),budgets:{}};
+let state = {accounts:[],transactions:[],categories:structuredClone(DEFAULT_CATEGORIES),budgets:{},goals:[],recurring:[],recurringPayments:[]};
 let currentUser = null, supabaseClient = null, currentType = "expense", authMode = "login";
 let realtimeChannel = null, refreshTimer = null, isApplyingRemote = false;
 let dashboardAccountFilter = localStorage.getItem("moneyTracker_dashboardAccount") || "all";
 const $ = id => document.getElementById(id);
 const money = n => "RM " + Number(n||0).toLocaleString("en-MY",{minimumFractionDigits:2,maximumFractionDigits:2});
-const todayISO = () => new Date().toISOString().slice(0,10);
+const todayISO = () => {const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`};
 const monthKey = d => (d||"").slice(0,7);
 const esc = s => String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function toast(msg){const el=$("toast");el.textContent=msg;el.classList.add("show");setTimeout(()=>el.classList.remove("show"),2600)}
@@ -49,7 +49,7 @@ async function init(){
  if(error){$("authMessage").textContent=error.message;showAuth(true);return}
  if(session) await enterApp(session.user); else {setAuthMode("login");showAuth(true)}
  supabaseClient.auth.onAuthStateChange(async(event,session)=>{
-  if(event==="SIGNED_OUT"){currentUser=null;state={accounts:[],transactions:[],categories:structuredClone(DEFAULT_CATEGORIES),budgets:{}};showAuth(true)}
+  if(event==="SIGNED_OUT"){currentUser=null;state={accounts:[],transactions:[],categories:structuredClone(DEFAULT_CATEGORIES),budgets:{},goals:[],recurring:[],recurringPayments:[]};showAuth(true)}
   if(event==="SIGNED_IN"&&session?.user&&!currentUser){await enterApp(session.user)}
  });
 }
@@ -77,18 +77,24 @@ async function enterApp(user){
 }
 function toDb(table,rows){return rows.map(r=>({...r,user_id:currentUser.id}))}
 async function loadCloudData(){
- const [a,t,b,c]=await Promise.all([
+ const [a,t,b,c,g,rp,rr]=await Promise.all([
   supabaseClient.from("mt_accounts").select("*").order("created_at"),
   supabaseClient.from("mt_transactions").select("*").order("date",{ascending:false}),
   supabaseClient.from("mt_budgets").select("*"),
-  supabaseClient.from("mt_categories").select("*")
+  supabaseClient.from("mt_categories").select("*"),
+  supabaseClient.from("mt_goals").select("*"),
+  supabaseClient.from("mt_recurring_expenses").select("*"),
+  supabaseClient.from("mt_recurring_payments").select("*")
  ]);
- for(const r of [a,t,b,c])if(r.error)throw r.error;
+ for(const r of [a,t,b,c,g,rp,rr])if(r.error)throw r.error;
  state.accounts=a.data.map(x=>({id:x.id,name:x.name,type:x.type,opening:Number(x.opening),payments:x.payments||[]}));
  state.transactions=t.data.map(x=>({id:x.id,type:x.type,amount:Number(x.amount),date:x.date,category:x.category,merchant:x.merchant,location:x.location,accountId:x.account_id,toAccountId:x.to_account_id||"",payment:x.payment,notes:x.notes}));
  state.budgets={};b.data.forEach(x=>state.budgets[x.category]=Number(x.amount));
  state.categories=structuredClone(DEFAULT_CATEGORIES);
  c.data.forEach(x=>{if(!state.categories[x.type].includes(x.name))state.categories[x.type].push(x.name)});
+ state.goals=g.data.map(x=>({id:x.id,name:x.name,type:x.type,amount:Number(x.amount),period:x.period,category:x.category||"",accountId:x.account_id||"all"}));
+ state.recurring=rp.data.map(x=>({id:x.id,name:x.name,amount:Number(x.amount),category:x.category,accountId:x.account_id,payment:x.payment,dueDay:x.due_day,startDate:x.start_date,endDate:x.end_date||"",notes:x.notes||"",active:x.active}));
+ state.recurringPayments=rr.data.map(x=>({id:x.id,recurringId:x.recurring_id,month:x.month,status:x.status,transactionId:x.transaction_id||"",paidAt:x.paid_at||""}));
  cache();
 }
 function subscribeRealtime(){
@@ -98,6 +104,9 @@ function subscribeRealtime(){
   .on("postgres_changes",{event:"*",schema:"public",table:"mt_transactions",filter:"user_id=eq."+currentUser.id},scheduleRemoteRefresh)
   .on("postgres_changes",{event:"*",schema:"public",table:"mt_budgets",filter:"user_id=eq."+currentUser.id},scheduleRemoteRefresh)
   .on("postgres_changes",{event:"*",schema:"public",table:"mt_categories",filter:"user_id=eq."+currentUser.id},scheduleRemoteRefresh)
+  .on("postgres_changes",{event:"*",schema:"public",table:"mt_goals",filter:"user_id=eq."+currentUser.id},scheduleRemoteRefresh)
+  .on("postgres_changes",{event:"*",schema:"public",table:"mt_recurring_expenses",filter:"user_id=eq."+currentUser.id},scheduleRemoteRefresh)
+  .on("postgres_changes",{event:"*",schema:"public",table:"mt_recurring_payments",filter:"user_id=eq."+currentUser.id},scheduleRemoteRefresh)
   .subscribe();
 }
 function scheduleRemoteRefresh(){
@@ -128,10 +137,19 @@ function save(){
    await syncTable("mt_transactions",state.transactions,t=>({id:t.id,type:t.type,amount:t.amount,date:t.date,category:t.category,merchant:t.merchant,location:t.location||"",account_id:t.accountId,to_account_id:t.toAccountId||null,payment:t.payment,notes:t.notes||""}));
    await syncTable("mt_budgets",budgetRows,b=>b);
    await syncTable("mt_categories",categoryRows,c=>c);
+   const goalRows=state.goals.map(g=>({id:g.id,name:g.name,type:g.type,amount:g.amount,period:g.period,category:g.category||null,account_id:g.accountId==="all"?null:g.accountId}));
+   const recurringRows=state.recurring.map(r=>({id:r.id,name:r.name,amount:r.amount,category:r.category,account_id:r.accountId,payment:r.payment,due_day:r.dueDay,start_date:r.startDate,end_date:r.endDate||null,notes:r.notes||"",active:r.active!==false}));
+   const recurringPaymentRows=state.recurringPayments.map(p=>({id:p.id,recurring_id:p.recurringId,month:p.month,status:p.status,transaction_id:p.transactionId||null,paid_at:p.paidAt||null}));
+   await syncTable("mt_goals",goalRows,x=>x);
+   await syncTable("mt_recurring_expenses",recurringRows,x=>x);
+   await syncTable("mt_recurring_payments",recurringPaymentRows,x=>x);
    // Delete child transactions before parent accounts to respect the foreign key.
    await syncTable("mt_transactions",state.transactions,t=>({id:t.id,type:t.type,amount:t.amount,date:t.date,category:t.category,merchant:t.merchant,location:t.location||"",account_id:t.accountId,to_account_id:t.toAccountId||null,payment:t.payment,notes:t.notes||""}),true);
    await syncTable("mt_budgets",budgetRows,b=>b,true);
    await syncTable("mt_categories",categoryRows,c=>c,true);
+   await syncTable("mt_goals",goalRows,x=>x,true);
+   await syncTable("mt_recurring_payments",recurringPaymentRows,x=>x,true);
+   await syncTable("mt_recurring_expenses",recurringRows,x=>x,true);
    await syncTable("mt_accounts",state.accounts,a=>({id:a.id,name:a.name,type:a.type,opening:a.opening,payments:a.payments||[]}),true);
   }catch(err){console.error(err);toast("Sync issue: "+(err.message||"Please retry"))}
  },350);
@@ -216,7 +234,7 @@ $("accountForm").onsubmit=e=>{
  const payments=paymentText?paymentText.split(",").map(x=>x.trim()).filter(Boolean):[name];
  if(editId){
   const a=state.accounts.find(x=>x.id===editId);if(!a)return;
-  const net=state.transactions.filter(t=>t.accountId===editId).reduce((sum,t)=>sum+(t.type==="income"?t.amount:-t.amount),0);
+  const net=accountBalance(a)-Number(a.opening||0);
   a.name=name;a.type=type;a.opening=desiredBalance-net;a.payments=payments.length?payments:[name];
   toast("Account updated — syncing");
  }else{
@@ -226,8 +244,63 @@ $("accountForm").onsubmit=e=>{
  }
  save();closeModal("accountModal");renderAll();
 };
-$("addBudgetBtn").onclick=()=>{fillSelects();openModal("budgetModal")};
-$("budgetForm").onsubmit=e=>{e.preventDefault();state.budgets[$("budgetCategory").value]=Number($("budgetAmount").value);save();closeModal("budgetModal");renderAll();toast("Budget saved — syncing")};
+$("goalType").addEventListener("change",()=>{$("goalCategoryWrap").hidden=$("goalType").value!=="category"});
+$("addGoalBtn").onclick=()=>{
+ $("goalForm").reset();$("goalId").value="";$("goalPeriod").value="monthly";$("goalAccount").value="all";
+ $("goalModalTitle").textContent="Add goal";$("goalCategoryWrap").hidden=true;renderBudget();openModal("goalModal");
+};
+$("goalForm").onsubmit=e=>{
+ e.preventDefault();const id=$("goalId").value||"g"+crypto.randomUUID(),type=$("goalType").value;
+ const g={id,name:$("goalName").value.trim(),type,amount:Number($("goalAmount").value),period:$("goalPeriod").value,category:type==="category"?$("goalCategory").value:"",accountId:$("goalAccount").value};
+ const i=state.goals.findIndex(x=>x.id===id);if(i>=0)state.goals[i]=g;else state.goals.push(g);
+ save();closeModal("goalModal");renderAll();toast("Goal saved — syncing");
+};
+window.editGoal=id=>{
+ const g=state.goals.find(x=>x.id===id);if(!g)return;
+ $("goalId").value=g.id;$("goalName").value=g.name;$("goalType").value=g.type;$("goalAmount").value=g.amount;$("goalPeriod").value=g.period;
+ renderBudget();$("goalCategory").value=g.category||"";$("goalAccount").value=g.accountId||"all";
+ $("goalCategoryWrap").hidden=g.type!=="category";$("goalModalTitle").textContent="Edit goal";openModal("goalModal");
+};
+window.deleteGoal=id=>{if(!confirm("Delete this goal?"))return;state.goals=state.goals.filter(g=>g.id!==id);save();renderAll()};
+$("addRecurringBtn").onclick=()=>{
+ $("recurringForm").reset();$("recurringId").value="";$("recurringStart").value=todayISO();$("recurringDueDay").value=new Date().getDate();
+ renderRecurring();$("recurringModalTitle").textContent="Add fixed expense";openModal("recurringModal");
+};
+$("recurringAccount").addEventListener("change",updateRecurringPaymentOptions);
+$("recurringForm").onsubmit=e=>{
+ e.preventDefault();const id=$("recurringId").value||"r"+crypto.randomUUID();
+ const r={id,name:$("recurringName").value.trim(),amount:Number($("recurringAmount").value),category:$("recurringCategory").value,accountId:$("recurringAccount").value,payment:$("recurringPayment").value,dueDay:Number($("recurringDueDay").value),startDate:$("recurringStart").value,endDate:$("recurringEnd").value,notes:$("recurringNotes").value.trim(),active:true};
+ if(!r.accountId){toast("Please create an account first.");return}
+ const i=state.recurring.findIndex(x=>x.id===id);if(i>=0)state.recurring[i]=r;else state.recurring.push(r);
+ save();closeModal("recurringModal");renderAll();toast("Fixed expense saved — syncing");
+};
+window.editRecurring=id=>{
+ const r=state.recurring.find(x=>x.id===id);if(!r)return;
+ $("recurringId").value=r.id;$("recurringName").value=r.name;$("recurringAmount").value=r.amount;
+ $("recurringCategory").value=r.category;$("recurringAccount").value=r.accountId;updateRecurringPaymentOptions();
+ $("recurringPayment").value=r.payment;$("recurringDueDay").value=r.dueDay;$("recurringStart").value=r.startDate;
+ $("recurringEnd").value=r.endDate||"";$("recurringNotes").value=r.notes||"";
+ $("recurringModalTitle").textContent="Edit fixed expense";openModal("recurringModal");
+};
+window.deleteRecurring=id=>{
+ if(!confirm("Delete this recurring expense? Existing confirmed payments and transactions will remain."))return;
+ state.recurring=state.recurring.filter(r=>r.id!==id);save();renderAll();
+};
+window.markRecurringPaid=id=>{
+ const r=state.recurring.find(x=>x.id===id);if(!r)return;
+ const month=currentMonth();if(recurringStatus(r,month)==="paid"){toast("This payment is already confirmed.");return}
+ if(!confirm(`Confirm ${r.name} payment of ${money(r.amount)}? This will create an expense and reduce ${state.accounts.find(a=>a.id===r.accountId)?.name||"the selected account"} balance.`))return;
+ const txId=`recur_tx_${r.id}_${month}`;
+ state.transactions.push({id:txId,type:"expense",amount:r.amount,date:todayISO(),category:r.category,merchant:r.name,location:"",accountId:r.accountId,toAccountId:"",payment:r.payment,notes:r.notes||"Recurring expense"});
+ state.recurringPayments.push({id:`recur_pay_${r.id}_${month}`,recurringId:r.id,month,status:"paid",transactionId:txId,paidAt:new Date().toISOString()});
+ save();renderAll();toast("Payment confirmed and expense recorded");
+};
+$("enableRemindersBtn").onclick=async()=>{
+ if(!("Notification" in window)){toast("This browser does not support notifications.");return}
+ const permission=await Notification.requestPermission();
+ toast(permission==="granted"?"Reminders enabled on this device.":"Notifications were not enabled.");
+ checkRecurringReminders();
+};
 function rowHTML(t,withDelete=false){
  const a=state.accounts.find(x=>x.id===t.accountId),transfer=t.type==="transfer",to=state.accounts.find(x=>x.id===t.toAccountId);
  const symbol=transfer?"⇄":t.type==="income"?"↗":"↘";
@@ -288,11 +361,73 @@ function renderAccounts(){
  $("accountList").innerHTML=state.accounts.map(a=>`<div class="account-row"><div><b>${esc(a.name)}</b><small>${esc(a.type)} · Payment: ${esc((a.payments||[]).join(", "))}</small></div><div><b>${money(accountBalance(a))}</b> <button class="delete-btn" onclick="editAccount('${a.id}')" title="Edit account and balance">✎</button> <button class="delete-btn" onclick="removeAccount('${a.id}')" title="Remove account">×</button></div></div>`).join("")||'<div class="empty-state">Add your first account.</div>';
 }
 window.removeAccount=id=>{if(state.transactions.some(t=>t.accountId===id)){toast("This account has transactions. Keep it to preserve records.");return}if(confirm("Remove this account?")){state.accounts=state.accounts.filter(a=>a.id!==id);save();renderAll()}};
-function renderBudget(){
- const m=currentMonth(),spent=totalExpense(m),limits=Object.entries(state.budgets),totalLimit=limits.reduce((s,[,v])=>s+v,0);
- $("budgetOverview").innerHTML=`<article class="summary-card"><div class="card-top"><span>Total monthly budget</span><span class="metric-icon savings-icon">◎</span></div><h2>${money(totalLimit)}</h2><p class="muted">Across ${limits.length} categories</p></article><article class="summary-card"><div class="card-top"><span>Total expenses this month</span><span class="metric-icon expense-icon">↘</span></div><h2>${money(spent)}</h2><p class="muted">${totalLimit?money(Math.max(0,totalLimit-spent))+" remaining overall":"Set a budget to track progress"}</p></article>`;
- $("budgetList").innerHTML=limits.length?limits.map(([c,limit])=>{const used=state.transactions.filter(t=>t.type==="expense"&&t.category===c&&monthKey(t.date)===m).reduce((s,t)=>s+t.amount,0),pct=used/limit*100;return `<div class="budget-row"><div class="budget-row-head"><b>${esc(c)}</b><span>${money(used)} / ${money(limit)}</span></div><div class="progress-track"><div class="progress-fill" style="width:${Math.min(100,pct)}%;background:${pct>100?"#d47a65":"#75a782"}"></div></div><small>${pct>100?"Over budget by "+money(used-limit):money(limit-used)+" remaining"} · ${Math.round(pct)}% used</small></div>`}).join(""):'<div class="empty-state">No budgets set yet.</div>';
+function periodRange(period){
+ const d=new Date(),start=new Date(d.getFullYear(),d.getMonth(),d.getDate()),end=new Date(start);
+ if(period==="weekly"){const day=(start.getDay()+6)%7;start.setDate(start.getDate()-day);end.setDate(start.getDate()+6)}
+ else if(period==="yearly"){start.setMonth(0,1);end.setFullYear(start.getFullYear(),11,31)}
+ else {start.setDate(1);end.setMonth(start.getMonth()+1,0)}
+ const iso=x=>`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`;
+ return {start:iso(start),end:iso(end)};
 }
+function goalUsed(g){
+ const r=periodRange(g.period),match=t=>t.date>=r.start&&t.date<=r.end&&(g.accountId==="all"||t.accountId===g.accountId);
+ const expenses=state.transactions.filter(t=>t.type==="expense"&&match(t)&&(!g.category||t.category===g.category)).reduce((a,t)=>a+t.amount,0);
+ if(g.type!=="saving")return expenses;
+ return state.transactions.filter(t=>t.type==="income"&&match(t)).reduce((a,t)=>a+t.amount,0)-expenses;
+}
+function renderBudget(){
+ const goals=state.goals||[],spent=totalExpense(currentMonth()),limits=goals.filter(g=>g.type!=="saving").reduce((a,g)=>a+g.amount,0);
+ $("budgetOverview").innerHTML=`<article class="summary-card"><div class="card-top"><span>Custom goals</span><span class="metric-icon savings-icon">◎</span></div><h2>${goals.length}</h2><p class="muted">Your financial targets</p></article><article class="summary-card"><div class="card-top"><span>Expenses this month</span><span class="metric-icon expense-icon">↘</span></div><h2>${money(spent)}</h2><p class="muted">${limits?money(limits)+" combined goal limits":"Create a goal to track progress"}</p></article>`;
+ $("goalCategory").innerHTML=state.categories.expense.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join("");
+ $("goalAccount").innerHTML='<option value="all">All accounts</option>'+state.accounts.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
+ $("goalList").innerHTML=goals.length?goals.map(g=>{
+  const used=goalUsed(g),pct=Math.max(0,used)/g.amount*100,remaining=g.amount-used,account=g.accountId==="all"?"All accounts":state.accounts.find(a=>a.id===g.accountId)?.name||"Account";
+  const type={overall:"Overall spending",category:"Category budget",custom:"Custom spending goal",saving:"Savings goal"}[g.type]||"Custom goal";
+  return `<div class="budget-row goal-row"><div class="budget-row-head"><div><b>${esc(g.name)}</b><small class="goal-meta">${type} · ${g.period} · ${esc(account)}${g.category?" · "+esc(g.category):""}</small></div><span>${money(Math.max(0,used))} / ${money(g.amount)}</span></div><div class="progress-track"><div class="progress-fill" style="width:${Math.min(100,pct)}%;background:${pct>100?"#d47a65":"#75a782"}"></div></div><div class="goal-foot"><small>${g.type==="saving"?(remaining>0?money(remaining)+" left to save":money(-remaining)+" above target"):remaining>=0?money(remaining)+" remaining":"Over target by "+money(-remaining)} · ${Math.round(pct)}%</small><span><button class="delete-btn" onclick="editGoal('${g.id}')">✎</button> <button class="delete-btn" onclick="deleteGoal('${g.id}')">×</button></span></div></div>`;
+ }).join(""):'<div class="empty-state">No goals yet. Add your first spending or savings goal.</div>';
+}
+function dueDateFor(r,month){
+ const [y,m]=month.split("-").map(Number),last=new Date(y,m,0).getDate(),day=Math.min(Number(r.dueDay)||1,last);
+ return `${y}-${String(m).padStart(2,"0")}-${String(day).padStart(2,"0")}`;
+}
+function recurringActiveThisMonth(r,month){
+ const due=dueDateFor(r,month);
+ return r.active!==false&&due>=r.startDate&&(!r.endDate||due<=r.endDate);
+}
+function recurringStatus(r,month=currentMonth()){
+ return state.recurringPayments.find(p=>p.recurringId===r.id&&p.month===month)?.status||"unpaid";
+}
+function renderRecurring(){
+ const month=currentMonth(),items=(state.recurring||[]).filter(r=>recurringActiveThisMonth(r,month));
+ const total=items.reduce((a,r)=>a+r.amount,0),paid=items.filter(r=>recurringStatus(r,month)==="paid").reduce((a,r)=>a+r.amount,0);
+ $("recurringOverview").innerHTML=`<article class="summary-card"><div class="card-top"><span>Fixed expenses this month</span><span class="metric-icon expense-icon">↻</span></div><h2>${money(total)}</h2><p class="muted">${items.length} scheduled payments</p></article><article class="summary-card"><div class="card-top"><span>Confirmed paid</span><span class="metric-icon income-icon">✓</span></div><h2>${money(paid)}</h2><p class="muted">${money(total-paid)} awaiting confirmation</p></article>`;
+ $("recurringCategory").innerHTML=state.categories.expense.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join("");
+ $("recurringAccount").innerHTML=state.accounts.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
+ updateRecurringPaymentOptions();
+ $("recurringList").innerHTML=items.length?items.sort((a,b)=>dueDateFor(a,month).localeCompare(dueDateFor(b,month))).map(r=>{
+  const status=recurringStatus(r,month),due=dueDateFor(r,month),account=state.accounts.find(a=>a.id===r.accountId);
+  return `<div class="recurring-row"><div class="recurring-main"><b>${esc(r.name)}</b><small>${esc(r.category)} · ${esc(account?.name||"Account")} · Due ${fmtDate(due)}</small></div><div class="recurring-amount"><b>${money(r.amount)}</b><span class="status-pill ${status==="paid"?"paid":"pending"}">${status==="paid"?"Paid":"Awaiting payment"}</span></div><div class="recurring-actions">${status!=="paid"?`<button class="primary-btn small-btn" onclick="markRecurringPaid('${r.id}')">Mark as paid</button>`:`<button class="secondary-btn small-btn" disabled>Confirmed</button>`}<button class="delete-btn" onclick="editRecurring('${r.id}')">✎</button><button class="delete-btn" onclick="deleteRecurring('${r.id}')">×</button></div></div>`;
+ }).join(""):'<div class="empty-state">No fixed expenses scheduled for this month. Add one to get started.</div>';
+}
+function updateRecurringPaymentOptions(){
+ const a=state.accounts.find(x=>x.id===$("recurringAccount").value)||state.accounts[0];
+ $("recurringPayment").innerHTML=(a?.payments?.length?a.payments:["Other"]).map(p=>`<option>${esc(p)}</option>`).join("");
+}
+function checkRecurringReminders(){
+ if(!currentUser)return;
+ const today=todayISO(),tomorrow=new Date();tomorrow.setDate(tomorrow.getDate()+1);
+ const tomorrowISO=`${tomorrow.getFullYear()}-${String(tomorrow.getMonth()+1).padStart(2,"0")}-${String(tomorrow.getDate()).padStart(2,"0")}`;
+ for(const r of state.recurring||[]){
+  const month=monthKey(today),due=dueDateFor(r,month);
+  if(!recurringActiveThisMonth(r,month)||recurringStatus(r,month)==="paid")continue;
+  const kind=due===today?"due":due===tomorrowISO?"tomorrow":null;if(!kind)continue;
+  const key=`mt_notice_${currentUser.id}_${r.id}_${month}_${kind}`;if(localStorage.getItem(key))continue;
+  const message=kind==="due"?`${r.name} is due today (${money(r.amount)}).`:`${r.name} is due tomorrow (${money(r.amount)}).`;
+  if("Notification" in window&&Notification.permission==="granted")new Notification("Money Tracker reminder",{body:message});else toast(message);
+  localStorage.setItem(key,"1");
+ }
+}
+
 function renderReports(){
  const m=currentMonth(),inc=totalIncome(m),exp=totalExpense(m);$("reportIncome").textContent=money(inc);$("reportExpense").textContent=money(exp);
  const cats={};state.transactions.filter(t=>t.type==="expense"&&monthKey(t.date)===m).forEach(t=>cats[t.category]=(cats[t.category]||0)+t.amount);const entries=Object.entries(cats).sort((a,b)=>b[1]-a[1]);$("topCategory").textContent=entries[0]?.[0]||"—";
@@ -304,11 +439,11 @@ $("dashboardAccountFilter").addEventListener("change",e=>{
  localStorage.setItem("moneyTracker_dashboardAccount",dashboardAccountFilter);
  renderDashboard();
 });
-function renderAll(){renderDashboard();renderTransactions();renderAccounts();renderBudget();renderReports()}
+function renderAll(){renderDashboard();renderTransactions();renderAccounts();renderBudget();renderRecurring();renderReports();checkRecurringReminders()}
 $("exportCsv").onclick=()=>{const headers=["Type","Date","Amount (RM)","Category","Merchant / Source","Location","Account","Payment Method","Notes"],rows=state.transactions.map(t=>[t.type,t.date,t.amount,t.category,t.merchant,t.location,state.accounts.find(a=>a.id===t.accountId)?.name||"",t.payment,t.notes]);const csv=[headers,...rows].map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\n");downloadFile("money-tracker-transactions.csv",csv,"text/csv");toast("CSV exported")};
 function downloadFile(name,content,type){const blob=new Blob([content],{type});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=name;a.click();URL.revokeObjectURL(url)}
 $("backupData").onclick=()=>downloadFile("money-tracker-backup.json",JSON.stringify(state,null,2),"application/json");
 $("importData").onchange=async e=>{toast("Import is not enabled in cloud mode yet. Use the backup for safekeeping.");e.target.value=""};
-$("clearData").onclick=()=>{if(confirm("Delete all your cloud records permanently? This affects every device signed into this account.")){state={accounts:[],transactions:[],categories:structuredClone(DEFAULT_CATEGORIES),budgets:{}};save();renderAll();toast("Cloud data deletion queued")}};
+$("clearData").onclick=()=>{if(confirm("Delete all your cloud records permanently? This affects every device signed into this account.")){state={accounts:[],transactions:[],categories:structuredClone(DEFAULT_CATEGORIES),budgets:{},goals:[],recurring:[],recurringPayments:[]};save();renderAll();toast("Cloud data deletion queued")}};
 $("todayLabel").textContent=new Date().toLocaleDateString("en-MY",{weekday:"short",day:"numeric",month:"short",year:"numeric"});
 setAuthMode("login");init();

@@ -26,3 +26,17 @@
 
 /* Keep conditional form fields hidden despite .field display styles. */
 [hidden]{display:none !important}
+
+/* Budget goals and recurring-payment UI */
+.goal-meta{display:block;color:#8b9990;font-size:11px;font-weight:400;margin-top:5px}
+.goal-foot{display:flex;justify-content:space-between;align-items:center;margin-top:8px;color:#7c8b81}
+.recurring-row{display:grid;grid-template-columns:minmax(160px,1fr) auto auto;gap:16px;align-items:center;padding:16px 4px;border-bottom:1px solid #edf1ed}
+.recurring-main small{display:block;color:#8b9990;font-size:11px;margin-top:5px}
+.recurring-amount{text-align:right;display:flex;flex-direction:column;gap:5px;align-items:flex-end}
+.status-pill{font-size:10px;font-weight:700;padding:5px 9px;border-radius:20px}
+.status-pill.paid{background:#e8f4ec;color:#28744e}
+.status-pill.pending{background:#fff4df;color:#9a6a18}
+.recurring-actions{display:flex;align-items:center;gap:6px}
+.small-btn{padding:8px 11px;font-size:11px}
+#goalCategoryWrap[hidden],[hidden]{display:none!important}
+@media(max-width:700px){.recurring-row{grid-template-columns:1fr auto;gap:10px}.recurring-actions{grid-column:1/-1;justify-content:flex-end}.recurring-amount{grid-column:2;grid-row:1}}
