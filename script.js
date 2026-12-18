@@ -239,7 +239,7 @@ function renderDashboard(){
   return{inc:days.filter(t=>t.type==="income").reduce((s,t)=>s+t.amount,0),exp:days.filter(t=>t.type==="expense").reduce((s,t)=>s+t.amount,0)};
  });
  const maxVal=Math.max(1,...weeks.flatMap(w=>[w.inc,w.exp]));
- $("cashFlowChart").innerHTML=filtered.some(t=>monthKey(t.date)===m)?weeks.map(w=>`<div class="bar-group"><div class="bar income" style="height:${Math.max(2,w.inc/maxVal*100)}%"></div><div class="bar expense" style="height:${Math.max(2,w.exp/maxVal*100)}%"></div></div>`).join(""):'<div class="empty-chart">Add transactions to see this account\\'s cash flow.</div>';
+$("cashFlowChart").innerHTML=filtered.some(t=>monthKey(t.date)===m)?weeks.map(w=>`<div class="bar-group"><div class="bar income" style="height:${Math.max(2,w.inc/maxVal*100)}%"></div><div class="bar expense" style="height:${Math.max(2,w.exp/maxVal*100)}%"></div></div>`).join(""):"<div class=\"empty-chart\">Add transactions to see this account's cash flow.</div>";
 }
 
 function renderTransactions(){
