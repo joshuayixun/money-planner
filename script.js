@@ -7,6 +7,7 @@ const STORE_KEY = "moneyTracker_v2_cache";
 let state = {accounts:[],transactions:[],categories:structuredClone(DEFAULT_CATEGORIES),budgets:{}};
 let currentUser = null, supabaseClient = null, currentType = "expense", authMode = "login";
 let realtimeChannel = null, refreshTimer = null, isApplyingRemote = false;
+let dashboardAccountFilter = localStorage.getItem("moneyTracker_dashboardAccount") || "all";
 const $ = id => document.getElementById(id);
 const money = n => "RM " + Number(n||0).toLocaleString("en-MY",{minimumFractionDigits:2,maximumFractionDigits:2});
 const todayISO = () => new Date().toISOString().slice(0,10);
@@ -203,14 +204,44 @@ function rowHTML(t,withDelete=false){
  const a=state.accounts.find(x=>x.id===t.accountId);
  return `<tr><td><div class="transaction-name"><span class="transaction-symbol ${t.type}">${t.type==="income"?"↗":"↘"}</span><span>${esc(t.merchant)}<small style="display:block;color:#a3ada6;font-weight:400;margin-top:3px">${esc(t.notes||t.payment)}</small></span></div></td><td>${fmtDate(t.date)}</td>${withDelete?`<td>${esc(t.location||"—")}</td>`:""}<td>${esc(a?.name||"Unknown account")}<small style="display:block;color:#a3ada6;margin-top:3px">${esc(t.payment)}</small></td><td>${esc(t.category)}</td><td class="right ${t.type==="income"?"amount-income":"amount-expense"}">${t.type==="income"?"+":"−"}${money(t.amount)}</td>${withDelete?`<td><button class="delete-btn" title="Edit" onclick="editTransaction('${t.id}')">✎</button> <button class="delete-btn" title="Delete" onclick="deleteTransaction('${t.id}')">×</button></td>`:""}</tr>`;
 }
-function renderDashboard(){
- const m=currentMonth(),inc=totalIncome(m),exp=totalExpense(m);$("dashBalance").textContent=money(totalBalance());$("dashIncome").textContent=money(inc);$("dashExpense").textContent=money(exp);$("dashSavings").textContent=money(inc-exp);
- const tx=[...state.transactions].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5);$("recentRows").innerHTML=tx.length?tx.map(t=>rowHTML(t)).join(""):'<tr><td colspan="5" class="table-empty">No transactions yet. Add your first one!</td></tr>';
- const cats={};state.transactions.filter(t=>t.type==="expense"&&monthKey(t.date)===m).forEach(t=>cats[t.category]=(cats[t.category]||0)+t.amount);const entries=Object.entries(cats).sort((a,b)=>b[1]-a[1]),max=entries[0]?.[1]||1;
- $("categoryBreakdown").innerHTML=entries.length?entries.slice(0,6).map(([c,v])=>`<div><div class="category-item-top"><span>${esc(c)}</span><span>${money(v)}</span></div><div class="progress-track"><div class="progress-fill" style="width:${v/max*100}%"></div></div></div>`).join(""):'<div class="empty-state">Your category breakdown will appear here.</div>';
- const weeks=[0,1,2,3].map(i=>{const days=state.transactions.filter(t=>monthKey(t.date)===m&&Math.min(3,Math.floor((Number(t.date.slice(8,10))-1)/7))===i);return{inc:days.filter(t=>t.type==="income").reduce((s,t)=>s+t.amount,0),exp:days.filter(t=>t.type==="expense").reduce((s,t)=>s+t.amount,0)}});
- const maxVal=Math.max(1,...weeks.flatMap(w=>[w.inc,w.exp]));$("cashFlowChart").innerHTML=state.transactions.some(t=>monthKey(t.date)===m)?weeks.map(w=>`<div class="bar-group"><div class="bar income" style="height:${Math.max(2,w.inc/maxVal*100)}%"></div><div class="bar expense" style="height:${Math.max(2,w.exp/maxVal*100)}%"></div></div>`).join(""):'<div class="empty-chart">Add transactions to see your cash flow.</div>';
+function localTodayISO(){
+ const d=new Date(),y=d.getFullYear(),m=String(d.getMonth()+1).padStart(2,"0"),day=String(d.getDate()).padStart(2,"0");
+ return `${y}-${m}-${day}`;
 }
+function dashboardTransactions(){
+ return state.transactions.filter(t=>dashboardAccountFilter==="all"||t.accountId===dashboardAccountFilter);
+}
+function renderDashboard(){
+ const account=state.accounts.find(a=>a.id===dashboardAccountFilter);
+ if(dashboardAccountFilter!=="all"&&!account)dashboardAccountFilter="all";
+ const selector=$("dashboardAccountFilter");
+ if(selector){
+  selector.innerHTML='<option value="all">All accounts</option>'+state.accounts.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
+  selector.value=dashboardAccountFilter;
+ }
+ const filtered=dashboardTransactions(),today=localTodayISO(),m=currentMonth();
+ const todayIncome=filtered.filter(t=>t.type==="income"&&t.date===today).reduce((s,t)=>s+t.amount,0);
+ const todayExpense=filtered.filter(t=>t.type==="expense"&&t.date===today).reduce((s,t)=>s+t.amount,0);
+ const balance=dashboardAccountFilter==="all"?totalBalance():accountBalance(account);
+ $("dashBalance").textContent=money(balance);
+ $("dashBalanceLabel").textContent=dashboardAccountFilter==="all"?"Total balance":account.name+" balance";
+ $("dashBalanceCaption").textContent=dashboardAccountFilter==="all"?"Across all your accounts":"Selected account";
+ $("dashIncome").textContent=money(todayIncome);
+ $("dashExpense").textContent=money(todayExpense);
+ $("dashSavings").textContent=money(todayIncome-todayExpense);
+ const tx=[...filtered].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5);
+ $("recentRows").innerHTML=tx.length?tx.map(t=>rowHTML(t)).join(""):'<tr><td colspan="5" class="table-empty">No transactions for this account yet.</td></tr>';
+ const cats={};filtered.filter(t=>t.type==="expense"&&monthKey(t.date)===m).forEach(t=>cats[t.category]=(cats[t.category]||0)+t.amount);
+ const entries=Object.entries(cats).sort((a,b)=>b[1]-a[1]),max=entries[0]?.[1]||1;
+ $("categoryBreakdown").innerHTML=entries.length?entries.slice(0,6).map(([c,v])=>`<div><div class="category-item-top"><span>${esc(c)}</span><span>${money(v)}</span></div><div class="progress-track"><div class="progress-fill" style="width:${v/max*100}%"></div></div></div>`).join(""):'<div class="empty-state">No expense data for this account this month.</div>';
+ const weeks=[0,1,2,3].map(i=>{
+  const days=filtered.filter(t=>monthKey(t.date)===m&&Math.min(3,Math.floor((Number(t.date.slice(8,10))-1)/7))===i);
+  return{inc:days.filter(t=>t.type==="income").reduce((s,t)=>s+t.amount,0),exp:days.filter(t=>t.type==="expense").reduce((s,t)=>s+t.amount,0)};
+ });
+ const maxVal=Math.max(1,...weeks.flatMap(w=>[w.inc,w.exp]));
+ $("cashFlowChart").innerHTML=filtered.some(t=>monthKey(t.date)===m)?weeks.map(w=>`<div class="bar-group"><div class="bar income" style="height:${Math.max(2,w.inc/maxVal*100)}%"></div><div class="bar expense" style="height:${Math.max(2,w.exp/maxVal*100)}%"></div></div>`).join(""):'<div class="empty-chart">Add transactions to see this account\\'s cash flow.</div>';
+}
+
 function renderTransactions(){
  const q=$("searchTransactions").value.toLowerCase(),type=$("typeFilter").value,month=$("monthFilter").value,months=[...new Set(state.transactions.map(t=>monthKey(t.date)))].sort().reverse();
  $("monthFilter").innerHTML='<option value="all">All months</option>'+months.map(m=>`<option value="${m}">${new Date(m+"-01T00:00:00").toLocaleDateString("en-MY",{month:"long",year:"numeric"})}</option>`).join("");$("monthFilter").value=months.includes(month)?month:"all";
@@ -236,6 +267,11 @@ function renderReports(){
  $("reportCategories").innerHTML=entries.length?entries.map(([c,v])=>`<div class="report-row"><span>${esc(c)}</span><b>${money(v)}</b></div>`).join(""):'<div class="empty-state">No expense data for this month.</div>';
  $("reportAccounts").innerHTML=state.accounts.map(a=>`<div class="report-row"><span>${esc(a.name)}</span><b>${money(accountBalance(a))}</b></div>`).join("")||'<div class="empty-state">No accounts available.</div>';
 }
+$("dashboardAccountFilter").addEventListener("change",e=>{
+ dashboardAccountFilter=e.target.value;
+ localStorage.setItem("moneyTracker_dashboardAccount",dashboardAccountFilter);
+ renderDashboard();
+});
 function renderAll(){renderDashboard();renderTransactions();renderAccounts();renderBudget();renderReports()}
 $("exportCsv").onclick=()=>{const headers=["Type","Date","Amount (RM)","Category","Merchant / Source","Location","Account","Payment Method","Notes"],rows=state.transactions.map(t=>[t.type,t.date,t.amount,t.category,t.merchant,t.location,state.accounts.find(a=>a.id===t.accountId)?.name||"",t.payment,t.notes]);const csv=[headers,...rows].map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\n");downloadFile("money-tracker-transactions.csv",csv,"text/csv");toast("CSV exported")};
 function downloadFile(name,content,type){const blob=new Blob([content],{type});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=name;a.click();URL.revokeObjectURL(url)}

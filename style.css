@@ -12,3 +12,10 @@
 .auth-message{font-size:11px;color:#c45c4b;min-height:16px;line-height:1.5}.auth-footnote{font-size:9px;color:#a2aca5;line-height:1.6;border-top:1px solid #edf1ed;padding-top:14px;margin:15px 0 0}
 .hidden{display:none!important}.logout-btn{border:1px solid #e3eae4;background:#fff;color:#64746a;border-radius:8px;padding:8px 11px;font:600 10px 'DM Sans';cursor:pointer}
 @media(max-width:700px){.auth-card{padding:25px 21px}.logout-btn{padding:7px 8px}}
+
+.dashboard-filter{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:16px 20px;margin:0 0 18px}
+.dashboard-filter .filter-label{font-size:9px;font-weight:800;letter-spacing:1.2px;color:#8b9b90}
+.dashboard-filter p{font-size:11px;color:#8d9991;margin:5px 0 0}
+.dashboard-filter select{min-width:190px;max-width:100%;padding:11px 36px 11px 13px;border:1px solid #e1e9e2;border-radius:9px;background:#fff;color:#294b38;font:600 12px 'DM Sans',sans-serif;outline:none}
+.dashboard-filter select:focus{border-color:#7da98b;box-shadow:0 0 0 3px #75a78220}
+@media(max-width:600px){.dashboard-filter{align-items:stretch;flex-direction:column}.dashboard-filter select{width:100%}}
