@@ -20,7 +20,11 @@ function currentMonth(){return todayISO().slice(0,7)}
 function fmtDate(d){return d?new Date(d+"T00:00:00").toLocaleDateString("en-MY",{day:"2-digit",month:"short",year:"numeric"}):"—"}
 function totalIncome(month=null){return state.transactions.filter(t=>t.type==="income"&&(!month||monthKey(t.date)===month)).reduce((a,t)=>a+t.amount,0)}
 function totalExpense(month=null){return state.transactions.filter(t=>t.type==="expense"&&(!month||monthKey(t.date)===month)).reduce((a,t)=>a+t.amount,0)}
-function accountBalance(a){return Number(a.opening||0)+state.transactions.filter(t=>t.accountId===a.id).reduce((sum,t)=>sum+(t.type==="income"?t.amount:-t.amount),0)}
+function accountBalance(a){return Number(a.opening||0)+state.transactions.reduce((sum,t)=>{
+ if(t.type==="transfer")return sum+(t.accountId===a.id?-t.amount:t.toAccountId===a.id?t.amount:0);
+ if(t.accountId!==a.id)return sum;
+ return sum+(t.type==="income"?t.amount:-t.amount);
+},0)}
 function totalBalance(){return state.accounts.reduce((sum,a)=>sum+accountBalance(a),0)}
 function showAuth(show){$("authScreen").classList.toggle("hidden",!show);$("logoutBtn").classList.toggle("hidden",show)}
 function setAuthMode(mode){
@@ -81,7 +85,7 @@ async function loadCloudData(){
  ]);
  for(const r of [a,t,b,c])if(r.error)throw r.error;
  state.accounts=a.data.map(x=>({id:x.id,name:x.name,type:x.type,opening:Number(x.opening),payments:x.payments||[]}));
- state.transactions=t.data.map(x=>({id:x.id,type:x.type,amount:Number(x.amount),date:x.date,category:x.category,merchant:x.merchant,location:x.location,accountId:x.account_id,payment:x.payment,notes:x.notes}));
+ state.transactions=t.data.map(x=>({id:x.id,type:x.type,amount:Number(x.amount),date:x.date,category:x.category,merchant:x.merchant,location:x.location,accountId:x.account_id,toAccountId:x.to_account_id||"",payment:x.payment,notes:x.notes}));
  state.budgets={};b.data.forEach(x=>state.budgets[x.category]=Number(x.amount));
  state.categories=structuredClone(DEFAULT_CATEGORIES);
  c.data.forEach(x=>{if(!state.categories[x.type].includes(x.name))state.categories[x.type].push(x.name)});
@@ -121,11 +125,11 @@ function save(){
    for(const type of ["expense","income"])for(const name of state.categories[type])if(!DEFAULT_CATEGORIES[type].includes(name))categoryRows.push({id:type+"_"+name,type,name});
    // Upsert parent accounts before transactions to satisfy the account foreign key.
    await syncTable("mt_accounts",state.accounts,a=>({id:a.id,name:a.name,type:a.type,opening:a.opening,payments:a.payments||[]}));
-   await syncTable("mt_transactions",state.transactions,t=>({id:t.id,type:t.type,amount:t.amount,date:t.date,category:t.category,merchant:t.merchant,location:t.location||"",account_id:t.accountId,payment:t.payment,notes:t.notes||""}));
+   await syncTable("mt_transactions",state.transactions,t=>({id:t.id,type:t.type,amount:t.amount,date:t.date,category:t.category,merchant:t.merchant,location:t.location||"",account_id:t.accountId,to_account_id:t.toAccountId||null,payment:t.payment,notes:t.notes||""}));
    await syncTable("mt_budgets",budgetRows,b=>b);
    await syncTable("mt_categories",categoryRows,c=>c);
    // Delete child transactions before parent accounts to respect the foreign key.
-   await syncTable("mt_transactions",state.transactions,t=>({id:t.id,type:t.type,amount:t.amount,date:t.date,category:t.category,merchant:t.merchant,location:t.location||"",account_id:t.accountId,payment:t.payment,notes:t.notes||""}),true);
+   await syncTable("mt_transactions",state.transactions,t=>({id:t.id,type:t.type,amount:t.amount,date:t.date,category:t.category,merchant:t.merchant,location:t.location||"",account_id:t.accountId,to_account_id:t.toAccountId||null,payment:t.payment,notes:t.notes||""}),true);
    await syncTable("mt_budgets",budgetRows,b=>b,true);
    await syncTable("mt_categories",categoryRows,c=>c,true);
    await syncTable("mt_accounts",state.accounts,a=>({id:a.id,name:a.name,type:a.type,opening:a.opening,payments:a.payments||[]}),true);
@@ -141,23 +145,47 @@ function openModal(id){$(id).classList.add("show")}function closeModal(id){$(id)
 function fillSelects(){
  $("category").innerHTML=(state.categories[currentType]||[]).map(c=>`<option>${esc(c)}</option>`).join("");
  $("account").innerHTML=state.accounts.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
+ $("toAccount").innerHTML=state.accounts.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
  updatePayments();$("budgetCategory").innerHTML=state.categories.expense.map(c=>`<option>${esc(c)}</option>`).join("");
 }
 function updatePayments(){const acc=state.accounts.find(a=>a.id===$("account").value)||state.accounts[0];$("payment").innerHTML=(acc?.payments?.length?acc.payments:["Other"]).map(p=>`<option>${esc(p)}</option>`).join("")}
 $("account").addEventListener("change",updatePayments);
-function setType(type){currentType=type;$("transactionType").value=type;document.querySelectorAll(".type-option").forEach(b=>b.classList.toggle("selected",b.dataset.type===type));fillSelects();$("modalTitle").textContent=type==="expense"?"Add expense":"Add income"}
+function setType(type){
+ currentType=type;$("transactionType").value=type;
+ document.querySelectorAll(".type-option").forEach(b=>b.classList.toggle("selected",b.dataset.type===type));
+ fillSelects();const transfer=type==="transfer";
+ $("categoryField").hidden=transfer;$("category").required=!transfer;
+ $("toAccountField").hidden=!transfer;$("toAccount").required=transfer;
+ $("paymentField").hidden=transfer;$("payment").required=!transfer;
+ $("accountFieldLabel").textContent=transfer?"From account":"Account";
+ $("modalTitle").textContent=type==="expense"?"Add expense":type==="income"?"Add income":"Transfer between accounts";
+}
 document.querySelectorAll(".type-option").forEach(b=>b.onclick=()=>setType(b.dataset.type));
 function openTransaction(type="expense",tx=null){
  setType(type);fillSelects();$("transactionForm").reset();$("date").value=todayISO();$("editId").value="";
- if(tx){$("editId").value=tx.id;$("amount").value=tx.amount;$("date").value=tx.date;$("category").value=tx.category;$("merchant").value=tx.merchant;$("location").value=tx.location||"";$("account").value=tx.accountId;updatePayments();$("payment").value=tx.payment;$("notes").value=tx.notes||"";$("modalTitle").textContent="Edit transaction"}
+ if(tx){
+  $("editId").value=tx.id;$("amount").value=tx.amount;$("date").value=tx.date;
+  $("merchant").value=tx.merchant;$("location").value=tx.location||"";
+  $("account").value=tx.accountId;updatePayments();$("payment").value=tx.payment||"";
+  $("toAccount").value=tx.toAccountId||"";$("category").value=tx.category||"";
+  $("notes").value=tx.notes||"";
+ }
+ setType(type);
+ if(tx){$("account").value=tx.accountId;updatePayments();$("payment").value=tx.payment||"";if(tx.toAccountId)$("toAccount").value=tx.toAccountId;if(tx.category)$("category").value=tx.category}
  openModal("transactionModal");
 }
 $("quickAdd").onclick=()=>openTransaction();$("transactionAdd").onclick=()=>openTransaction();
 $("transactionForm").onsubmit=async e=>{
- e.preventDefault();const id=$("editId").value,tx={id:id||("t"+crypto.randomUUID()),type:currentType,amount:Number($("amount").value),date:$("date").value,category:$("category").value,merchant:$("merchant").value.trim(),location:$("location").value.trim(),accountId:$("account").value,payment:$("payment").value,notes:$("notes").value.trim()};
- if(!tx.accountId){toast("Please add an account first.");return}
+ e.preventDefault();const id=$("editId").value,sourceId=$("account").value,destinationId=$("toAccount").value;
+ if(!sourceId){toast("Please add an account first.");return}
+ if(currentType==="transfer"&&(!destinationId||sourceId===destinationId)){toast("Choose two different accounts for a transfer.");return}
+ const tx={id:id||("t"+crypto.randomUUID()),type:currentType,amount:Number($("amount").value),date:$("date").value,
+ category:currentType==="transfer"?"Own account transfer":$("category").value,
+ merchant:currentType==="transfer"?($("merchant").value.trim()||"Account transfer"):$("merchant").value.trim(),
+ location:$("location").value.trim(),accountId:sourceId,toAccountId:currentType==="transfer"?destinationId:"",
+ payment:currentType==="transfer"?"Internal transfer":$("payment").value,notes:$("notes").value.trim()};
  if(id){const i=state.transactions.findIndex(t=>t.id===id);if(i>=0)state.transactions[i]=tx}else state.transactions.push(tx);
- save();closeModal("transactionModal");renderAll();toast("Saved — syncing to your account");
+ save();closeModal("transactionModal");renderAll();toast(currentType==="transfer"?"Transfer recorded — not counted as income or expense":"Saved — syncing to your account");
 };
 $("addAccountBtn").onclick=()=>{
  $("accountForm").reset();$("editAccountId").value="";$("openingBalance").value=0;
@@ -201,15 +229,19 @@ $("accountForm").onsubmit=e=>{
 $("addBudgetBtn").onclick=()=>{fillSelects();openModal("budgetModal")};
 $("budgetForm").onsubmit=e=>{e.preventDefault();state.budgets[$("budgetCategory").value]=Number($("budgetAmount").value);save();closeModal("budgetModal");renderAll();toast("Budget saved — syncing")};
 function rowHTML(t,withDelete=false){
- const a=state.accounts.find(x=>x.id===t.accountId);
- return `<tr><td><div class="transaction-name"><span class="transaction-symbol ${t.type}">${t.type==="income"?"↗":"↘"}</span><span>${esc(t.merchant)}<small style="display:block;color:#a3ada6;font-weight:400;margin-top:3px">${esc(t.notes||t.payment)}</small></span></div></td><td>${fmtDate(t.date)}</td>${withDelete?`<td>${esc(t.location||"—")}</td>`:""}<td>${esc(a?.name||"Unknown account")}<small style="display:block;color:#a3ada6;margin-top:3px">${esc(t.payment)}</small></td><td>${esc(t.category)}</td><td class="right ${t.type==="income"?"amount-income":"amount-expense"}">${t.type==="income"?"+":"−"}${money(t.amount)}</td>${withDelete?`<td><button class="delete-btn" title="Edit" onclick="editTransaction('${t.id}')">✎</button> <button class="delete-btn" title="Delete" onclick="deleteTransaction('${t.id}')">×</button></td>`:""}</tr>`;
+ const a=state.accounts.find(x=>x.id===t.accountId),transfer=t.type==="transfer",to=state.accounts.find(x=>x.id===t.toAccountId);
+ const symbol=transfer?"⇄":t.type==="income"?"↗":"↘";
+ const accountLabel=transfer?`${esc(a?.name||"Unknown")} → ${esc(to?.name||"Unknown")}`:esc(a?.name||"Unknown account");
+ const amountClass=transfer?"amount-transfer":t.type==="income"?"amount-income":"amount-expense";
+ const amountPrefix=transfer?"⇄ ":t.type==="income"?"+":"−";
+ return `<tr><td><div class="transaction-name"><span class="transaction-symbol ${t.type}">${symbol}</span><span>${esc(t.merchant)}<small style="display:block;color:#a3ada6;font-weight:400;margin-top:3px">${esc(t.notes||t.payment)}</small></span></div></td><td>${fmtDate(t.date)}</td>${withDelete?`<td>${esc(t.location||"—")}</td>`:""}<td>${accountLabel}<small style="display:block;color:#a3ada6;margin-top:3px">${esc(t.payment)}</small></td><td>${transfer?"Transfer":esc(t.category)}</td><td class="right ${amountClass}">${amountPrefix}${money(t.amount)}</td>${withDelete?`<td><button class="delete-btn" title="Edit" onclick="editTransaction('${t.id}')">✎</button> <button class="delete-btn" title="Delete" onclick="deleteTransaction('${t.id}')">×</button></td>`:""}</tr>`;
 }
 function localTodayISO(){
  const d=new Date(),y=d.getFullYear(),m=String(d.getMonth()+1).padStart(2,"0"),day=String(d.getDate()).padStart(2,"0");
  return `${y}-${m}-${day}`;
 }
 function dashboardTransactions(){
- return state.transactions.filter(t=>dashboardAccountFilter==="all"||t.accountId===dashboardAccountFilter);
+ return state.transactions.filter(t=>dashboardAccountFilter==="all"||t.accountId===dashboardAccountFilter||(t.type==="transfer"&&t.toAccountId===dashboardAccountFilter));
 }
 function renderDashboard(){
  const account=state.accounts.find(a=>a.id===dashboardAccountFilter);

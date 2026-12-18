@@ -76,7 +76,7 @@
 
       <section class="page" id="page-transactions">
         <div class="page-heading"><div><p class="eyebrow">YOUR MONEY, IN ONE PLACE</p><h1>Transactions</h1><p class="subheading">Keep an eye on every ringgit in and out.</p></div><button class="primary-btn" id="transactionAdd">＋ Add transaction</button></div>
-        <div class="filter-row"><input id="searchTransactions" class="search-input" placeholder="⌕  Search merchant, notes or location..." /><select id="typeFilter"><option value="all">All types</option><option value="expense">Expenses</option><option value="income">Income</option></select><select id="monthFilter"><option value="all">All months</option></select></div>
+        <div class="filter-row"><input id="searchTransactions" class="search-input" placeholder="⌕  Search merchant, notes or location..." /><select id="typeFilter"><option value="all">All types</option><option value="expense">Expenses</option><option value="income">Income</option><option value="transfer">Transfers</option></select><select id="monthFilter"><option value="all">All months</option></select></div>
         <article class="panel"><div class="table-wrap"><table><thead><tr><th>TRANSACTION</th><th>DATE</th><th>LOCATION</th><th>ACCOUNT / PAYMENT</th><th>CATEGORY</th><th class="right">AMOUNT</th><th></th></tr></thead><tbody id="allRows"><tr><td colspan="7" class="table-empty">No transactions yet.</td></tr></tbody></table></div></article>
       </section>
 
@@ -109,16 +109,17 @@
     <div class="modal">
       <div class="modal-heading"><div><p class="eyebrow">RECORD YOUR MONEY</p><h2 id="modalTitle">Add transaction</h2></div><button class="close-btn" data-close="transactionModal">×</button></div>
       <form id="transactionForm">
-        <div class="type-switch"><button type="button" class="type-option selected" data-type="expense">Expense</button><button type="button" class="type-option" data-type="income">Income</button></div>
+        <div class="type-switch"><button type="button" class="type-option selected" data-type="expense">Expense</button><button type="button" class="type-option" data-type="income">Income</button><button type="button" class="type-option" data-type="transfer">Transfer</button></div>
         <input type="hidden" id="transactionType" value="expense"><input type="hidden" id="editId">
         <div class="form-grid">
           <label class="field full">Amount (RM)<input type="number" id="amount" min="0.01" step="0.01" placeholder="0.00" required></label>
           <label class="field">Date<input type="date" id="date" required></label>
-          <label class="field">Category<select id="category" required></select></label>
+          <label class="field" id="categoryField">Category<select id="category" required></select></label>
           <label class="field">Merchant / Source<input id="merchant" placeholder="e.g. Cafe, allowance" required></label>
           <label class="field">Location<input id="location" placeholder="e.g. USM, Queensbay Mall"></label>
-          <label class="field">Account<select id="account" required></select></label>
-          <label class="field">Payment method<select id="payment" required></select></label>
+          <label class="field"><span id="accountFieldLabel">Account</span><select id="account" required></select></label>
+          <label class="field" id="toAccountField" hidden>To account<select id="toAccount"></select></label>
+          <label class="field" id="paymentField">Payment method<select id="payment" required></select></label>
           <label class="field full">Notes (optional)<textarea id="notes" rows="2" placeholder="Add a note..."></textarea></label>
         </div>
         <div class="modal-actions"><button type="button" class="secondary-btn" data-close="transactionModal">Cancel</button><button type="submit" class="primary-btn">Save transaction</button></div>

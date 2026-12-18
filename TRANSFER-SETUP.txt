@@ -1,0 +1,8 @@
+Money Tracker – Internal Account Transfer
+
+1. Supabase SQL Editor: run transfer-migration.sql once.
+2. Replace index.html, script.js, and style.css in GitHub with these files.
+3. Do NOT replace config.js; keep your existing Supabase URL and publishable key.
+4. Wait for GitHub Pages deployment, then hard refresh.
+
+Use Add transaction → Transfer. Choose From account and To account, enter the amount and date, then save. The source balance decreases and destination balance increases. Transfers are excluded from income, expenses, net savings, budgets and income/expense reports. The transfer appears in the transaction list as an internal movement.

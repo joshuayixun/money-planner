@@ -19,3 +19,7 @@
 .dashboard-filter select{min-width:190px;max-width:100%;padding:11px 36px 11px 13px;border:1px solid #e1e9e2;border-radius:9px;background:#fff;color:#294b38;font:600 12px 'DM Sans',sans-serif;outline:none}
 .dashboard-filter select:focus{border-color:#7da98b;box-shadow:0 0 0 3px #75a78220}
 @media(max-width:600px){.dashboard-filter{align-items:stretch;flex-direction:column}.dashboard-filter select{width:100%}}
+
+.type-option[data-type="transfer"]{border-radius:8px}
+.transaction-symbol.transfer{background:#e9eefb;color:#526aa5}
+.amount-transfer{color:#6678a8;font-weight:700}
