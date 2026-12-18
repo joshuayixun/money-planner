@@ -268,8 +268,12 @@ $("addRecurringBtn").onclick=()=>{
  renderRecurring();$("recurringModalTitle").textContent="Add fixed expense";openModal("recurringModal");
 };
 $("recurringAccount").addEventListener("change",updateRecurringPaymentOptions);
-$("recurringForm").onsubmit=e=>{
- e.preventDefault();const id=$("recurringId").value||"r"+crypto.randomUUID();
+$("recurringForm").onsubmit=async e=>{
+ e.preventDefault();
+ if("Notification" in window&&Notification.permission==="default"){
+  try{await Notification.requestPermission()}catch(err){console.warn("Notification permission was not granted",err)}
+ }
+ const id=$("recurringId").value||"r"+crypto.randomUUID();
  const r={id,name:$("recurringName").value.trim(),amount:Number($("recurringAmount").value),category:$("recurringCategory").value,accountId:$("recurringAccount").value,payment:$("recurringPayment").value,dueDay:Number($("recurringDueDay").value),startDate:$("recurringStart").value,endDate:$("recurringEnd").value,notes:$("recurringNotes").value.trim(),active:true};
  if(!r.accountId){toast("Please create an account first.");return}
  const i=state.recurring.findIndex(x=>x.id===id);if(i>=0)state.recurring[i]=r;else state.recurring.push(r);
@@ -295,12 +299,6 @@ window.markRecurringPaid=id=>{
  state.transactions.push({id:txId,type:"expense",amount:r.amount,date:todayISO(),category:r.category,merchant:r.name,location:"",accountId:r.accountId,toAccountId:"",payment:r.payment,notes:r.notes||"Recurring expense"});
  state.recurringPayments.push({id:`recur_pay_${r.id}_${month}`,recurringId:r.id,month,status:"paid",transactionId:txId,paidAt:new Date().toISOString()});
  save();renderAll();toast("Payment confirmed and expense recorded");
-};
-$("enableRemindersBtn").onclick=async()=>{
- if(!("Notification" in window)){toast("This browser does not support notifications.");return}
- const permission=await Notification.requestPermission();
- toast(permission==="granted"?"Reminders enabled on this device.":"Notifications were not enabled.");
- checkRecurringReminders();
 };
 function rowHTML(t,withDelete=false){
  const a=state.accounts.find(x=>x.id===t.accountId),transfer=t.type==="transfer",to=state.accounts.find(x=>x.id===t.toAccountId);
@@ -430,20 +428,37 @@ function recurringActiveThisMonth(r,month){
  const due=dueDateFor(r,month);
  return r.active!==false&&due>=r.startDate&&(!r.endDate||due<=r.endDate);
 }
+function nextRecurringDue(r,fromMonth=currentMonth()){
+ let [y,m]=fromMonth.split("-").map(Number);
+ for(let i=0;i<24;i++){
+  const month=`${y}-${String(m).padStart(2,"0")}`;
+  const due=dueDateFor(r,month);
+  if(due>=r.startDate&&(!r.endDate||due<=r.endDate))return {month,due};
+  m++;if(m===13){m=1;y++}
+ }
+ return null;
+}
 function recurringStatus(r,month=currentMonth()){
  return state.recurringPayments.find(p=>p.recurringId===r.id&&p.month===month)?.status||"unpaid";
 }
 function renderRecurring(){
- const month=currentMonth(),items=(state.recurring||[]).filter(r=>recurringActiveThisMonth(r,month));
- const total=items.reduce((a,r)=>a+r.amount,0),paid=items.filter(r=>recurringStatus(r,month)==="paid").reduce((a,r)=>a+r.amount,0);
- $("recurringOverview").innerHTML=`<article class="summary-card"><div class="card-top"><span>Fixed expenses this month</span><span class="metric-icon expense-icon">↻</span></div><h2>${money(total)}</h2><p class="muted">${items.length} scheduled payments</p></article><article class="summary-card"><div class="card-top"><span>Confirmed paid</span><span class="metric-icon income-icon">✓</span></div><h2>${money(paid)}</h2><p class="muted">${money(total-paid)} awaiting confirmation</p></article>`;
+ const month=currentMonth();
+ const allItems=(state.recurring||[]).filter(r=>r.active!==false);
+ const dueThisMonth=allItems.filter(r=>recurringActiveThisMonth(r,month));
+ const total=dueThisMonth.reduce((a,r)=>a+r.amount,0),paid=dueThisMonth.filter(r=>recurringStatus(r,month)==="paid").reduce((a,r)=>a+r.amount,0);
+ $("recurringOverview").innerHTML=`<article class="summary-card"><div class="card-top"><span>Fixed expenses this month</span><span class="metric-icon expense-icon">↻</span></div><h2>${money(total)}</h2><p class="muted">${dueThisMonth.length} scheduled payments</p></article><article class="summary-card"><div class="card-top"><span>Confirmed paid</span><span class="metric-icon income-icon">✓</span></div><h2>${money(paid)}</h2><p class="muted">${money(total-paid)} awaiting confirmation</p></article>`;
  $("recurringCategory").innerHTML=state.categories.expense.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join("");
  $("recurringAccount").innerHTML=state.accounts.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
  updateRecurringPaymentOptions();
- $("recurringList").innerHTML=items.length?items.sort((a,b)=>dueDateFor(a,month).localeCompare(dueDateFor(b,month))).map(r=>{
-  const status=recurringStatus(r,month),due=dueDateFor(r,month),account=state.accounts.find(a=>a.id===r.accountId);
-  return `<div class="recurring-row"><div class="recurring-main"><b>${esc(r.name)}</b><small>${esc(r.category)} · ${esc(account?.name||"Account")} · Due ${fmtDate(due)}</small></div><div class="recurring-amount"><b>${money(r.amount)}</b><span class="status-pill ${status==="paid"?"paid":"pending"}">${status==="paid"?"Paid":"Awaiting payment"}</span></div><div class="recurring-actions">${status!=="paid"?`<button class="primary-btn small-btn" onclick="markRecurringPaid('${r.id}')">Mark as paid</button>`:`<button class="secondary-btn small-btn" disabled>Confirmed</button>`}<button class="delete-btn" onclick="editRecurring('${r.id}')">✎</button><button class="delete-btn" onclick="deleteRecurring('${r.id}')">×</button></div></div>`;
- }).join(""):'<div class="empty-state">No fixed expenses scheduled for this month. Add one to get started.</div>';
+ const sorted=allItems.map(r=>({r,next:nextRecurringDue(r,month)})).filter(x=>x.next).sort((a,b)=>a.next.due.localeCompare(b.next.due));
+ $("recurringList").innerHTML=sorted.length?sorted.map(({r,next})=>{
+  const isDueThisMonth=next.month===month;
+  const status=isDueThisMonth?recurringStatus(r,month):"upcoming";
+  const account=state.accounts.find(a=>a.id===r.accountId);
+  const dueLabel=isDueThisMonth?`Due ${fmtDate(next.due)}`:`Next payment ${fmtDate(next.due)}`;
+  const statusLabel=status==="paid"?"Paid":isDueThisMonth?"Awaiting payment":"Upcoming";
+  return `<div class="recurring-row"><div class="recurring-main"><b>${esc(r.name)}</b><small>${esc(r.category)} · ${esc(account?.name||"Account")} · ${dueLabel}</small></div><div class="recurring-amount"><b>${money(r.amount)}</b><span class="status-pill ${status==="paid"?"paid":"pending"}">${statusLabel}</span></div><div class="recurring-actions">${isDueThisMonth&&status!=="paid"?`<button class="primary-btn small-btn" onclick="markRecurringPaid('${r.id}')">Mark as paid</button>`:isDueThisMonth?`<button class="secondary-btn small-btn" disabled>Confirmed</button>`:`<span class="muted">Scheduled</span>`}<button class="delete-btn" onclick="editRecurring('${r.id}')">✎</button><button class="delete-btn" onclick="deleteRecurring('${r.id}')">×</button></div></div>`;
+ }).join(""):'<div class="empty-state">No fixed expenses yet. Add one to get started.</div>';
 }
 function updateRecurringPaymentOptions(){
  const a=state.accounts.find(x=>x.id===$("recurringAccount").value)||state.accounts[0];
