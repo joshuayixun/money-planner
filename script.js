@@ -8,6 +8,7 @@ let state = {accounts:[],transactions:[],categories:structuredClone(DEFAULT_CATE
 let currentUser = null, supabaseClient = null, currentType = "expense", authMode = "login";
 let realtimeChannel = null, refreshTimer = null, isApplyingRemote = false;
 let dashboardAccountFilter = localStorage.getItem("moneyTracker_dashboardAccount") || "all";
+let dashboardSpendingPeriod = localStorage.getItem("moneyTracker_dashboardSpendingPeriod") || "monthly";
 const $ = id => document.getElementById(id);
 const money = n => "RM " + Number(n||0).toLocaleString("en-MY",{minimumFractionDigits:2,maximumFractionDigits:2});
 const todayISO = () => {const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`};
@@ -316,6 +317,40 @@ function localTodayISO(){
 function dashboardTransactions(){
  return state.transactions.filter(t=>dashboardAccountFilter==="all"||t.accountId===dashboardAccountFilter||(t.type==="transfer"&&t.toAccountId===dashboardAccountFilter));
 }
+function renderDashboardSpendingLimit(filtered){
+ const periodSelect=$("dashSpendingPeriod");
+ if(!periodSelect)return;
+ periodSelect.value=dashboardSpendingPeriod;
+ const candidates=(state.goals||[]).filter(g=>
+  (g.type==="overall"||g.type==="custom") &&
+  g.period===dashboardSpendingPeriod &&
+  (dashboardAccountFilter==="all" ? g.accountId==="all" : (g.accountId===dashboardAccountFilter||g.accountId==="all"))
+ );
+ candidates.sort((a,b)=>{
+  const aExact=a.accountId===dashboardAccountFilter&&dashboardAccountFilter!=="all"?1:0;
+  const bExact=b.accountId===dashboardAccountFilter&&dashboardAccountFilter!=="all"?1:0;
+  if(aExact!==bExact)return bExact-aExact;
+  return (a.type==="overall"?0:1)-(b.type==="overall"?0:1);
+ });
+ const goal=candidates[0];
+ const title=$("dashSpendingLimit"),caption=$("dashSpendingLimitCaption"),detail=$("dashSpendingLimitDetail"),track=$("dashSpendingProgressTrack"),bar=$("dashSpendingProgress");
+ if(!goal){
+  title.textContent="No limit set";
+  caption.textContent=`No ${dashboardSpendingPeriod} spending goal for this account`;
+  detail.textContent="Add an overall or custom goal in Budget & Goals.";
+  track.hidden=true;
+  return;
+ }
+ const range=periodRange(goal.period);
+ const spent=filtered.filter(t=>t.type==="expense"&&t.date>=range.start&&t.date<=range.end&&(!goal.category||t.category===goal.category)).reduce((sum,t)=>sum+t.amount,0);
+ const remaining=goal.amount-spent,pct=goal.amount>0?spent/goal.amount*100:0;
+ title.textContent=money(goal.amount);
+ caption.textContent=`${dashboardSpendingPeriod[0].toUpperCase()+dashboardSpendingPeriod.slice(1)} spending target · ${goal.name}`;
+ detail.textContent=remaining>=0?`${money(spent)} spent · ${money(remaining)} remaining · ${Math.round(pct)}% used`:`${money(spent)} spent · ${money(-remaining)} over limit · ${Math.round(pct)}% used`;
+ track.hidden=false;
+ bar.style.width=`${Math.min(100,Math.max(0,pct))}%`;
+ bar.style.background=pct>100?"#d47a65":"#75a782";
+}
 function renderDashboard(){
  const account=state.accounts.find(a=>a.id===dashboardAccountFilter);
  if(dashboardAccountFilter!=="all"&&!account)dashboardAccountFilter="all";
@@ -333,7 +368,7 @@ function renderDashboard(){
  $("dashBalanceCaption").textContent=dashboardAccountFilter==="all"?"Across all your accounts":"Selected account";
  $("dashIncome").textContent=money(todayIncome);
  $("dashExpense").textContent=money(todayExpense);
- $("dashSavings").textContent=money(todayIncome-todayExpense);
+ renderDashboardSpendingLimit(filtered);
  const tx=[...filtered].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5);
  $("recentRows").innerHTML=tx.length?tx.map(t=>rowHTML(t)).join(""):'<tr><td colspan="5" class="table-empty">No transactions for this account yet.</td></tr>';
  const cats={};filtered.filter(t=>t.type==="expense"&&monthKey(t.date)===m).forEach(t=>cats[t.category]=(cats[t.category]||0)+t.amount);
@@ -438,6 +473,11 @@ function renderReports(){
 $("dashboardAccountFilter").addEventListener("change",e=>{
  dashboardAccountFilter=e.target.value;
  localStorage.setItem("moneyTracker_dashboardAccount",dashboardAccountFilter);
+ renderDashboard();
+});
+$("dashSpendingPeriod").addEventListener("change",e=>{
+ dashboardSpendingPeriod=e.target.value;
+ localStorage.setItem("moneyTracker_dashboardSpendingPeriod",dashboardSpendingPeriod);
  renderDashboard();
 });
 function renderAll(){renderDashboard();renderTransactions();renderAccounts();renderBudget();renderRecurring();renderReports();checkRecurringReminders()}

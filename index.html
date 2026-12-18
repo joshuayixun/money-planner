@@ -66,7 +66,15 @@
           <article class="summary-card balance-card"><div class="card-top"><span id="dashBalanceLabel">Total balance</span><span class="card-icon">◈</span></div><h2 id="dashBalance">RM 0.00</h2><p class="muted-light" id="dashBalanceCaption">Across all your accounts</p><div class="balance-decoration">₥</div></article>
           <article class="summary-card"><div class="card-top"><span>Today's income</span><span class="metric-icon income-icon">↗</span></div><h2 id="dashIncome">RM 0.00</h2><p class="muted">Today</p><div class="mini-line green-line">↗ <span>Money coming in</span></div></article>
           <article class="summary-card"><div class="card-top"><span>Today's expenses</span><span class="metric-icon expense-icon">↘</span></div><h2 id="dashExpense">RM 0.00</h2><p class="muted">Today</p><div class="mini-line orange-line">↘ <span>Money going out</span></div></article>
-          <article class="summary-card"><div class="card-top"><span>Net savings</span><span class="metric-icon savings-icon">✧</span></div><h2 id="dashSavings">RM 0.00</h2><p class="muted">Today's income minus expenses</p><div class="mini-line">✦ <span>Monthly difference</span></div></article>
+          <article class="summary-card spending-limit-card">
+            <div class="card-top"><span>Spending limit</span><select id="dashSpendingPeriod" aria-label="Spending limit period" style="max-width:112px;padding:7px 9px;border:1px solid #e4ebe5;border-radius:12px;background:#f5f8f5;color:#355b49;font-size:12px;font-weight:600">
+              <option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly" selected>Monthly</option><option value="yearly">Yearly</option>
+            </select></div>
+            <h2 id="dashSpendingLimit">No limit</h2>
+            <p class="muted" id="dashSpendingLimitCaption">Set a goal in Budget &amp; Goals</p>
+            <div class="progress-track" id="dashSpendingProgressTrack" hidden><div class="progress-fill" id="dashSpendingProgress" style="width:0%"></div></div>
+            <div class="mini-line" id="dashSpendingLimitDetail">Choose a period to view your spending limit.</div>
+          </article>
         </div>
         <div class="dashboard-grid">
           <article class="panel spending-panel"><div class="panel-heading"><div><h3>Cash flow</h3><p>Income vs expenses · selected account</p></div><span class="pill">This month</span></div><div class="chart-legend"><span><i class="legend-dot income-dot"></i>Income</span><span><i class="legend-dot expense-dot"></i>Expenses</span></div><div class="bar-chart" id="cashFlowChart"><div class="empty-chart">Add transactions to see your cash flow.</div></div><div class="chart-axis"><span>Week 1</span><span>Week 2</span><span>Week 3</span><span>Week 4</span></div></article>
