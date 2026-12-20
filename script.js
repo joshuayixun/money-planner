@@ -113,18 +113,34 @@ function subscribeRealtime(){
 function scheduleRemoteRefresh(){
  clearTimeout(refreshTimer);refreshTimer=setTimeout(async()=>{try{await loadCloudData();renderAll();}catch(e){console.error(e)}},500);
 }
+function dedupeById(rows){
+ const unique=new Map();
+ for(const row of rows||[])unique.set(String(row.id),row);
+ return [...unique.values()];
+}
+function dedupeLocalState(){
+ state.accounts=dedupeById(state.accounts);
+ state.transactions=dedupeById(state.transactions);
+ state.goals=dedupeById(state.goals);
+ state.recurring=dedupeById(state.recurring);
+ state.recurringPayments=dedupeById(state.recurringPayments);
+}
 async function syncTable(table,rows,mapper,deleteStale=false){
+ // Postgres rejects one UPSERT batch if the same conflict key appears twice.
+ // De-duplicate by the row id before building the request.
+ rows=dedupeById(rows);
  const remote=await supabaseClient.from(table).select("id");
  if(remote.error)throw remote.error;
  const localIds=rows.map(x=>String(x.id)),remoteIds=remote.data.map(x=>String(x.id));
- if(rows.length){const up=await supabaseClient.from(table).upsert(toDb(table,rows.map(mapper)),{onConflict:"user_id,id"});if(up.error)throw up.error}
+ if(rows.length){const up=await supabaseClient.from(table).upsert(toDb(table,rows.map(mapper)),{onConflict:"user_id,id"});if(up.error)throw new Error(`${table}: ${up.error.message}`)}
  if(deleteStale){
   const stale=remoteIds.filter(id=>!localIds.includes(id));
-  if(stale.length){const del=await supabaseClient.from(table).delete().eq("user_id",currentUser.id).in("id",stale);if(del.error)throw del.error}
+  if(stale.length){const del=await supabaseClient.from(table).delete().eq("user_id",currentUser.id).in("id",stale);if(del.error)throw new Error(`${table}: ${del.error.message}`)}
  }
 }
 let saveTimer=null;
 function save(){
+ dedupeLocalState();
  cache();
  if(!currentUser||isApplyingRemote)return;
  clearTimeout(saveTimer);
@@ -296,8 +312,12 @@ window.markRecurringPaid=id=>{
  const month=currentMonth();if(recurringStatus(r,month)==="paid"){toast("This payment is already confirmed.");return}
  if(!confirm(`Confirm ${r.name} payment of ${money(r.amount)}? This will create an expense and reduce ${state.accounts.find(a=>a.id===r.accountId)?.name||"the selected account"} balance.`))return;
  const txId=`recur_tx_${r.id}_${month}`;
- state.transactions.push({id:txId,type:"expense",amount:r.amount,date:todayISO(),category:r.category,merchant:r.name,location:"",accountId:r.accountId,toAccountId:"",payment:r.payment,notes:r.notes||"Recurring expense"});
- state.recurringPayments.push({id:`recur_pay_${r.id}_${month}`,recurringId:r.id,month,status:"paid",transactionId:txId,paidAt:new Date().toISOString()});
+ const tx={id:txId,type:"expense",amount:r.amount,date:todayISO(),category:r.category,merchant:r.name,location:"",accountId:r.accountId,toAccountId:"",payment:r.payment,notes:r.notes||"Recurring expense"};
+ const existingTx=state.transactions.findIndex(t=>String(t.id)===txId);
+ if(existingTx>=0)state.transactions[existingTx]=tx;else state.transactions.push(tx);
+ const payment={id:`recur_pay_${r.id}_${month}`,recurringId:r.id,month,status:"paid",transactionId:txId,paidAt:new Date().toISOString()};
+ const existingPayment=state.recurringPayments.findIndex(p=>String(p.id)===payment.id);
+ if(existingPayment>=0)state.recurringPayments[existingPayment]=payment;else state.recurringPayments.push(payment);
  save();renderAll();toast("Payment confirmed and expense recorded");
 };
 function rowHTML(t,withDelete=false){
