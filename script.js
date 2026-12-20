@@ -151,7 +151,7 @@ function save(){
    for(const type of ["expense","income"])for(const name of state.categories[type])if(!DEFAULT_CATEGORIES[type].includes(name))categoryRows.push({id:type+"_"+name,type,name});
    // Upsert parent accounts before transactions to satisfy the account foreign key.
    await syncTable("mt_accounts",state.accounts,a=>({id:a.id,name:a.name,type:a.type,opening:a.opening,payments:a.payments||[]}));
-   await syncTable("mt_transactions",state.transactions,t=>({id:t.id,type:t.type,amount:t.amount,date:t.date,category:t.category,merchant:t.merchant,location:t.location||"",account_id:t.accountId,to_account_id:t.toAccountId||null,payment:t.payment,notes:t.notes||""}));
+   await syncTable("mt_transactions",state.transactions,t=>({id:t.id,type:t.type,amount:t.amount,date:t.date,category:t.category,merchant:t.merchant,location:t.location||"",account_id:t.accountId,to_account_id:t.toAccountId||null,payment:t.payment,notes:t.notes||""}),true);
    await syncTable("mt_budgets",budgetRows,b=>b);
    await syncTable("mt_categories",categoryRows,c=>c);
    const goalRows=state.goals.map(g=>({id:g.id,name:g.name,type:g.type,amount:g.amount,period:g.period,category:g.category||null,account_id:g.accountId==="all"?null:g.accountId}));
